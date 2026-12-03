@@ -1,0 +1,9 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #11161d;
+  font-family: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+  color: #e6edf5;
+}
