@@ -1,0 +1,37 @@
+import { use2DCamera } from "@gwenjs/camera2d";
+import { defineSystem, onUpdate } from "@gwenjs/core/system";
+import { Keys, useKeyboard, useMouse } from "@gwenjs/input";
+import { state, WORLD, ZOOM } from "../state";
+
+/** Pan speed in screen px per second: the same feel at every zoom. */
+const PAN_SPEED = 700;
+/** One wheel notch multiplies the zoom by this. */
+const ZOOM_STEP = 1.15;
+
+/** Pans with WASD / arrows, zooms with the wheel, keeps the view inside the world. `state.cam` is the camera centre. */
+export const CameraSystem = defineSystem(() => {
+  const camera = use2DCamera({ zoom: 1 / state.cam.zoom, position: { x: state.cam.x, y: state.cam.y } });
+  const keyboard = useKeyboard();
+  const mouse = useMouse();
+
+  onUpdate((dt) => {
+    const cam = state.cam;
+    const left = keyboard.isPressed(Keys.A) || keyboard.isPressed(Keys.ArrowLeft);
+    const right = keyboard.isPressed(Keys.D) || keyboard.isPressed(Keys.ArrowRight);
+    const up = keyboard.isPressed(Keys.W) || keyboard.isPressed(Keys.ArrowUp);
+    const down = keyboard.isPressed(Keys.S) || keyboard.isPressed(Keys.ArrowDown);
+    cam.x += (Number(right) - Number(left)) * (PAN_SPEED * dt) / cam.zoom;
+    cam.y += (Number(down) - Number(up)) * (PAN_SPEED * dt) / cam.zoom;
+    // Wheel up (negative) zooms in.
+    if (mouse.wheel !== 0) cam.zoom *= mouse.wheel < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+    cam.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, cam.zoom));
+    // The visible half-size in world px; the centre stays where the whole view stays in the world.
+    const halfW = window.innerWidth / 2 / cam.zoom;
+    const halfH = window.innerHeight / 2 / cam.zoom;
+    cam.x = Math.min(WORLD.w - halfW, Math.max(halfW, cam.x));
+    cam.y = Math.min(WORLD.h - halfH, Math.max(halfH, cam.y));
+    camera.setPosition(cam.x, cam.y);
+    // The renderer-html doc says the camera zoom is world px per screen px: above 1 shows more, so it is the inverse.
+    camera.setZoom(1 / cam.zoom);
+  });
+});
