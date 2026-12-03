@@ -1,0 +1,27 @@
+import { defineActor, definePrefab, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
+import { useComponent } from "@gwenjs/core/system";
+import { useHTML } from "@gwenjs/renderer-html";
+import { CELL, type Placement } from "../board";
+import { GridPos, TargetTag } from "../components";
+
+/** A soil bed: a dashed amber ring where a pod has to go. Never moves. */
+export const Target = defineActor(
+  definePrefab([
+    { def: GridPos, defaults: { col: 0, row: 0 } },
+    { def: TargetTag, defaults: {} },
+  ]),
+  (props: Placement) => {
+    const transform = useTransform();
+    const id = useEntityId();
+    const pos = useComponent(GridPos);
+    const html = useHTML("board", String(id));
+    pos.$set({ col: props.col, row: props.row });
+    onStart(() => {
+      transform.setPosition(props.ox + props.col * CELL, props.oy + props.row * CELL);
+      html.mount(
+        `<div data-target style="width:${CELL}px;height:${CELL}px"><svg width="${CELL}" height="${CELL}" viewBox="0 0 40 40" style="display:block"><circle cx="20" cy="20" r="12" fill="#3a2a12" stroke="#e8c15a" stroke-width="3" stroke-dasharray="5 4"/></svg></div>`,
+      );
+      html.follow(id);
+    });
+  },
+);

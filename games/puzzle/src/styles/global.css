@@ -1,0 +1,9 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #12332f 0%, #08171a 80%);
+  font-family: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+  color: #d8f3e6;
+}
