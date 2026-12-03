@@ -1,0 +1,8 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(#1b2a4a, #3d5a80 55%, #98c1d9);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}

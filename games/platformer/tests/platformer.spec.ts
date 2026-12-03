@@ -1,0 +1,89 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** Pixels per metre of the game: the platform of level 1 is one metre high. */
+const PLATFORM_HEIGHT = 50;
+/** Slack for the sub-pixel rounding of the DOM boxes. */
+const TOLERANCE = 4;
+/** The player is over the step when its centre is at least this far past the near edge, in pixels. */
+const EDGE = 30;
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function box(locator: Locator): Promise<Box> {
+  const found = await locator.first().boundingBox();
+  if (!found) throw new Error("element has no box");
+  return found;
+}
+
+/** The player box once it stopped moving: two reads, one animation frame apart. */
+async function settledPlayer(page: Page, player: Locator): Promise<Box | null> {
+  const before = await box(player);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const after = await box(player);
+  return Math.abs(after.y - before.y) < 0.5 && Math.abs(after.x - before.x) < 0.5 ? after : null;
+}
+
+test("jumping onto a platform raises the player", async ({ page }) => {
+  await page.goto("/");
+  const player = page.locator("[data-player]");
+  const ground = page.locator('[data-block="ground"]');
+  const step = page.locator('[data-block="step"]').first();
+  await expect(player).toBeVisible();
+
+  // On the ground, the bottom of the player touches the top of the ground.
+  const rise = async () => (await box(ground)).y - ((await box(player)).y + (await box(player)).height);
+  await expect
+    .poll(async () => Math.abs(await rise()), { timeout: 15_000 })
+    .toBeLessThanOrEqual(TOLERANCE);
+
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    // Running and jumping, the player gets over the step. The condition stays true once reached: the player
+    // keeps running right, so a poll that comes late still sees it. It is sampled every 50 ms (the window
+    // before the far edge of the step lasts more than a second at 6 m/s).
+    await expect
+      .poll(
+        async () => {
+          const p = await box(player);
+          const s = await box(step);
+          return p.x + p.width / 2 >= s.x + EDGE;
+        },
+        { intervals: [50], timeout: 15_000 },
+      )
+      .toBe(true);
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
+
+  // The keys are up: the player falls straight down and comes to rest on the step, one platform height
+  // above the ground. A player at the top of its jump is above the ground by more than that.
+  await expect
+    .poll(
+      async () => {
+        if ((await settledPlayer(page, player)) === null) return false;
+        return Math.abs((await rise()) - PLATFORM_HEIGHT) <= TOLERANCE;
+      },
+      { intervals: [50], timeout: 15_000 },
+    )
+    .toBe(true);
+});
+
+test("reaching the flag loads level 2", async ({ page }) => {
+  await page.goto("/");
+  const level = page.locator("[data-hud-level]");
+  await expect(level).toHaveText("Level 1");
+
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    // The HUD node is absent while the scene swaps: the poll reads null then.
+    await expect
+      .poll(async () => ((await level.count()) > 0 ? await level.first().textContent() : null), { timeout: 45_000 })
+      .toBe("Level 2");
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
+});
