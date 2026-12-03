@@ -1,0 +1,74 @@
+# One matrix leg per folder of games/ (found at run time: a new game needs no edit here).
+# Each leg runs the same command as a developer: node scripts/run-game.mjs <game>.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  games:
+    name: Find the games
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.find.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: List the folders of games/
+        id: find
+        run: |
+          games="$(find games -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort | jq -R . | jq -sc .)"
+          if [ "$games" = "[]" ]; then
+            echo "::error::no folder in games/"
+            exit 1
+          fi
+          echo "matrix={\"game\":$games}" >> "$GITHUB_OUTPUT"
+
+  game:
+    name: Game (${{ matrix.game }})
+    needs: games
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.games.outputs.matrix) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GAME: ${{ matrix.game }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: "10"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Install the Chromium system dependencies
+        run: sudo env "PATH=$PATH" npx --yes playwright@1.63.0 install-deps chromium
+      - name: Build, typecheck and play the game
+        run: node scripts/run-game.mjs "$GAME"
+
+  ci-status:
+    name: CI Status
+    needs: [games, game]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          GAMES: ${{ needs.games.result }}
+          GAME: ${{ needs.game.result }}
+        run: |
+          echo "games=$GAMES game=$GAME"
+          [ "$GAMES" = "success" ] && [ "$GAME" = "success" ]
