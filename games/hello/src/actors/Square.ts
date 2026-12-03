@@ -20,7 +20,6 @@ export const Square = defineActor(definePrefab([]), () => {
     const dx = Number(keyboard.isPressed(Keys.ArrowRight)) - Number(keyboard.isPressed(Keys.ArrowLeft));
     const dy = Number(keyboard.isPressed(Keys.ArrowDown)) - Number(keyboard.isPressed(Keys.ArrowUp));
     const { x, y } = transform.worldRaw;
-    // The arrow keys do not move the square yet.
-    void [x, y, dx, dy, dt, SPEED];
+    transform.setPosition(x + SPEED * dt * dx, y + SPEED * dt * dy);
   });
 });
