@@ -3,10 +3,12 @@ import { useActor } from "@gwenjs/core/actor";
 import { defineScene, onEnter, onExit, useSystem } from "@gwenjs/core/scene";
 import { Ball } from "../actors/Ball";
 import { Block } from "../actors/Block";
+import { Fragment } from "../actors/Fragment";
 import { Ground } from "../actors/Ground";
 import { Hud } from "../actors/Hud";
 import { Stage } from "../actors/Stage";
 import { createState } from "../state";
+import { FeedbackSystem } from "../systems/FeedbackSystem";
 import { SandboxSystem } from "../systems/SandboxSystem";
 import { wallCells } from "../wall";
 
@@ -18,6 +20,7 @@ export const SandboxScene = defineScene("sandbox", () => {
   const ground = useActor(Ground);
   const blocks = useActor(Block);
   const balls = useActor(Ball);
+  const fragments = useActor(Fragment);
   const stage = useActor(Stage);
   const hud = useActor(Hud);
   const thrown: EntityId[] = [];
@@ -26,12 +29,14 @@ export const SandboxScene = defineScene("sandbox", () => {
     for (const cell of wallCells()) blocks.spawn({ ...cell, state });
   };
 
+  useSystem(FeedbackSystem());
   useSystem(
     SandboxSystem(state, {
       spawnWall,
       clear: () => {
         blocks.despawnAll();
         balls.despawnAll();
+        fragments.despawnAll();
         thrown.length = 0;
       },
       throwBall: (shot) => {
@@ -40,6 +45,10 @@ export const SandboxScene = defineScene("sandbox", () => {
           const oldest = thrown.shift();
           if (oldest !== undefined) balls.despawn(oldest);
         }
+      },
+      breakBlock: ({ blockId, row, position, rotation, shards }) => {
+        blocks.despawn(blockId);
+        for (const { shard, velocity } of shards) fragments.spawn({ state, shard, row, position, rotation, velocity });
       },
       setOrbit: (on) => stage.get()?.orbit(on),
     }),
@@ -74,6 +83,6 @@ export const SandboxScene = defineScene("sandbox", () => {
   onExit(() => {
     window.removeEventListener("click", onClick);
     window.removeEventListener("keydown", onKey);
-    for (const actor of [ground, blocks, balls, stage, hud]) actor.despawnAll();
+    for (const actor of [ground, blocks, balls, fragments, stage, hud]) actor.despawnAll();
   });
 });

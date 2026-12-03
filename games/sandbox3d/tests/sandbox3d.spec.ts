@@ -9,6 +9,11 @@ async function fragmentCount(page: Page): Promise<number> {
   return Number(await page.locator("[data-fragments]").textContent());
 }
 
+/** The live block count, as the HUD shows it. */
+async function blockCount(page: Page): Promise<number> {
+  return Number(await page.locator("[data-blocks]").textContent());
+}
+
 /** Opens the game and waits for the scene: the canvas is drawn and the HUD shows a count. Returns that start count. */
 async function open(page: Page): Promise<number> {
   await page.goto("/");
@@ -36,10 +41,16 @@ test("throws a ball and a block breaks", async ({ page }) => {
 
 test("reset restores the wall", async ({ page }) => {
   const start = await open(page);
+  // The wall spawns one frame after the HUD: wait for it, then take its size as the start value.
+  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeGreaterThan(0);
+  const startBlocks = await blockCount(page);
   await throwAtCentre(page);
   await expect.poll(() => fragmentCount(page), { timeout: SLOW }).toBeGreaterThan(start);
+  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeLessThan(startBlocks);
 
   await page.locator("[data-reset]").click();
 
+  // The fragments are gone and the whole wall is back: not a block missing, not a block twice.
   await expect.poll(() => fragmentCount(page), { timeout: SLOW }).toBe(start);
+  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBe(startBlocks);
 });

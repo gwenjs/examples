@@ -14,6 +14,6 @@ export const Block = defineActor(definePrefab([]), (props: Cell & { state: Sandb
   useDynamicBody({ mass: 1, initialPosition: { x: props.x, y: props.y, z: props.z } });
   useBoxCollider({ w: BLOCK, h: BLOCK, d: BLOCK });
   useBodyMesh(new Mesh(new BoxGeometry(BLOCK, BLOCK, BLOCK), new MeshLambertMaterial({ color: ROW_COLORS[props.row] })));
-  onStart(() => props.state.blocks.set(id, props.row));
+  onStart(() => props.state.blocks.set(id, { id, row: props.row }));
   onDestroy(() => props.state.blocks.delete(id));
 });
