@@ -115,6 +115,24 @@ test("reset restores the wall", async ({ page }) => {
   await expect.poll(() => blockCount(page), { timeout: SLOW }).toBe(startBlocks);
 });
 
+test("the slab is drawn with its top where the blocks stand", async ({ page }) => {
+  await observeScene(page);
+  await open(page);
+  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeGreaterThan(0);
+  // A mesh the renderer has not posed yet is at y = 0: the bottom row is at 0.5 only once one frame was drawn.
+  const lowestBlock = async (): Promise<number> =>
+    Math.min(...(await page.evaluate(() => window.drawn?.("block") ?? [])).map((block) => block.y));
+  await expect.poll(lowestBlock, { timeout: SLOW }).toBeCloseTo(0.5, 1);
+
+  const [slab, ...extra] = await page.evaluate(() => window.drawn?.("slab") ?? []);
+  expect(extra).toHaveLength(0);
+  if (!slab) throw new Error("the slab is not in the drawn scene");
+  const slabTop = slab.y + 0.5;
+  const blockBottom = (await lowestBlock()) - 0.5;
+  expect(Math.abs(slabTop)).toBeLessThan(0.02);
+  expect(Math.abs(slabTop - blockBottom)).toBeLessThan(0.02);
+});
+
 test("a thrown ball bounces on the ground", async ({ page }) => {
   await observeScene(page);
   await open(page);
