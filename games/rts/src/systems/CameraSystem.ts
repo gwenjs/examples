@@ -8,9 +8,9 @@ const PAN_SPEED = 700;
 /** One wheel notch multiplies the zoom by this. */
 const ZOOM_STEP = 1.15;
 
-/** Pans with WASD / arrows, zooms with the wheel, keeps the view inside the world. `state.cam` is the camera centre. */
+/** Pans with WASD / arrows, zooms with the wheel, keeps the view inside the world. `state.cam` is the camera centre; the camera zoom is the same scale (renderer-html#29). */
 export const CameraSystem = defineSystem(() => {
-  const camera = use2DCamera({ zoom: 1 / state.cam.zoom, position: { x: state.cam.x, y: state.cam.y } });
+  const camera = use2DCamera({ zoom: state.cam.zoom, position: { x: state.cam.x, y: state.cam.y } });
   const keyboard = useKeyboard();
   const mouse = useMouse();
 
@@ -31,7 +31,6 @@ export const CameraSystem = defineSystem(() => {
     cam.x = Math.min(WORLD.w - halfW, Math.max(halfW, cam.x));
     cam.y = Math.min(WORLD.h - halfH, Math.max(halfH, cam.y));
     camera.setPosition(cam.x, cam.y);
-    // The renderer-html doc says the camera zoom is world px per screen px: above 1 shows more, so it is the inverse.
-    camera.setZoom(1 / cam.zoom);
+    camera.setZoom(cam.zoom);
   });
 });
