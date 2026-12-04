@@ -16,7 +16,7 @@ export const Ball = defineActor(definePrefab([]), (props: Throw & { state: Sandb
     initialPosition: props.origin,
     initialLinearVelocity: props.velocity,
   });
-  useSphereCollider({ radius: BALL_RADIUS });
+  useSphereCollider({ radius: BALL_RADIUS, restitution: 0.7 });
   useBodyMesh(new Mesh(new SphereGeometry(BALL_RADIUS, 20, 14), new MeshLambertMaterial({ color: 0xf2f2f2 })));
   onStart(() => props.state.balls.set(id, id));
   onDestroy(() => props.state.balls.delete(id));

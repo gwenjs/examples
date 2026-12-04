@@ -160,7 +160,8 @@ test("a thrown ball bounces on the ground", async ({ page }) => {
     const flight = flightOf(await trace());
     const landing = flight.findIndex((p) => p.y <= 0.6);
     const rebound = Math.max(...flight.slice(landing + 1).map((p) => p.y));
-    expect(rebound).toBeGreaterThan(1);
+    // Measured: 5.2 m with ball 0.7 and ground 0.5; 1.27 m with the ground alone (0.5, ball 0). 3 m is between.
+    expect(rebound).toBeGreaterThan(3);
     // Never drawn sunk into the slab, as long as it is over the slab (60 m wide).
     const onSlab = flight.filter((p) => Math.abs(p.x) <= 29 && Math.abs(p.z) <= 29);
     expect(Math.min(...onSlab.map((p) => p.y))).toBeGreaterThanOrEqual(0.4);
