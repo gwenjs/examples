@@ -211,3 +211,62 @@ test("an order lands under the cursor after a pan and a zoom", async ({ page }) 
     }, { timeout: 20_000 })
     .toBeLessThan(6);
 });
+
+/** One wheel notch up (zoom in) or down (zoom out), then a few frames so the camera has applied it. */
+const notch = async (page: Page, direction: "in" | "out") => {
+  await page.mouse.wheel(0, direction === "in" ? -120 : 120);
+  await frames(page, 4);
+};
+const fieldCentre = (page: Page) => async () => centre(page.locator("[data-rts-field]"));
+
+test("one wheel notch up scales the world by 1.15 around the view centre", async ({ page }) => {
+  await waitForStartView(page);
+  await page.mouse.move(640, 360);
+  await notch(page, "in");
+  // 140 px * 1.15; the field centre (700, 300) moves away from the view centre (640, 360) by the same factor.
+  await expect.poll(fieldWidth(page)).toBeCloseTo(161, 0);
+  const at = await fieldCentre(page)();
+  expect(at.x).toBeCloseTo(640 + (700 - 640) * 1.15, 0);
+  expect(at.y).toBeCloseTo(360 + (300 - 360) * 1.15, 0);
+});
+
+test("the wheel stops at the maximum zoom, 2", async ({ page }) => {
+  await waitForStartView(page);
+  await page.mouse.move(640, 360);
+  for (let i = 0; i < 6; i += 1) await notch(page, "in");
+  await expect.poll(fieldWidth(page)).toBeCloseTo(280, 0);
+  await notch(page, "in");
+  expect(await fieldWidth(page)()).toBeCloseTo(280, 0);
+});
+
+test("the wheel stops at the minimum zoom, 0.5", async ({ page }) => {
+  await waitForStartView(page);
+  await page.mouse.move(640, 360);
+  for (let i = 0; i < 6; i += 1) await notch(page, "out");
+  await expect.poll(fieldWidth(page)).toBeCloseTo(70, 0);
+  await notch(page, "out");
+  expect(await fieldWidth(page)()).toBeCloseTo(70, 0);
+});
+
+test("an order lands under the cursor after a zoom in", async ({ page }) => {
+  await waitForStartView(page);
+  await expect(playerUnits(page, "harvester")).toHaveCount(3);
+  await page.mouse.move(640, 360);
+  await notch(page, "in");
+
+  const harvester = playerUnits(page, "harvester").first();
+  const start = await centre(harvester);
+  await page.mouse.click(start.x, start.y);
+  await expect(page.locator("[data-rts-selected-count]")).toHaveText("1");
+
+  // The first selected unit stops 45 world px left of the clicked point, drawn 45 * scale screen px left of it.
+  const scale = ((await page.locator("[data-rts-ground]").boundingBox())?.width ?? Number.NaN) / 3000;
+  const target = { x: 300, y: 420 };
+  await page.mouse.click(target.x, target.y, { button: "right" });
+  await expect
+    .poll(async () => {
+      const at = await centre(harvester);
+      return Math.hypot(at.x - (target.x - 45 * scale), at.y - target.y);
+    }, { timeout: 20_000 })
+    .toBeLessThan(6);
+});
