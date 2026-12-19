@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { WIDTH } from "../src/constants";
 
 /** The pad the gamepad test drives: the game reads it through `navigator.getGamepads`, like a real one. */
 interface TestPad {
@@ -90,6 +91,13 @@ test("the gamepad stick moves the ship and button A fires", async ({ page }) => 
     await expect(page.locator("[data-scene=game]")).toBeVisible();
     const ship = page.locator("[data-ship]");
     const x = async () => (await ship.boundingBox())?.x ?? Number.NaN;
+    // The ship starts at the centre of the play field. A frame drawn before the camera of the game scene is active
+    // puts world (0, 0) at the centre of the viewport (renderer-html eb5a9ab): wait until the ship is drawn at its start.
+    const centre = async () => {
+      const found = await ship.boundingBox();
+      return found ? found.x + found.width / 2 : Number.NaN;
+    };
+    await expect.poll(centre).toBeCloseTo(WIDTH / 2, 0);
     const before = await x();
     expect(before).not.toBeNaN();
 

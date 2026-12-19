@@ -25,9 +25,9 @@ export function useLevel(index: number): void {
 
   onEnter(() => {
     resetState(state);
-    // Without a camera the world layer puts world (0, 0) at the top-left of the page: centre the room by hand.
-    const ox = Math.round((window.innerWidth - level.cols * CELL) / 2);
-    const oy = Math.round((window.innerHeight - level.rows * CELL) / 2);
+    // Without a camera the world layer puts world (0, 0) at the centre of the viewport: centre the room on it.
+    const ox = -Math.round((level.cols * CELL) / 2);
+    const oy = -Math.round((level.rows * CELL) / 2);
     // Back to front: the DOM order of the slots is the spawn order.
     for (const cell of level.walls) walls.spawn({ ...cell, ox, oy });
     for (const cell of level.targets) targets.spawn({ ...cell, ox, oy });
