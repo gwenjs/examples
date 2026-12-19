@@ -1,18 +1,26 @@
 import { useHook } from "@gwenjs/core";
-import { useSceneRouter } from "@gwenjs/core/scene";
 import { definePlugin } from "@gwenjs/kit/plugin";
-import { AppRouter } from "../router";
 
-// Scenes must not import the router (a cycle): they emit hooks, this plugin moves the router.
+/** The scene that follows each level, by `defineScene` name. */
+const next = { Level1: "Level2", Level2: "Level3", Level3: "Win" } as const;
+
+function isLevel(name: string | null): name is keyof typeof next {
+  return name !== null && Object.hasOwn(next, name);
+}
+
+// Scenes emit hooks, this plugin enters the next scene by name. The `scenes` service exists once the scenes have
+// started: it is read when the hook fires. Two `level:complete` in one frame ask the same move twice: the navigator
+// runs it once.
 export default definePlugin(() => ({
   name: "platformer:navigation",
-  setup() {
-    const nav = useSceneRouter(AppRouter);
+  setup(engine) {
     useHook("level:complete", (coins) => {
-      void nav.send("NEXT", { coins });
+      const scenes = engine.inject("scenes");
+      const from = scenes.current;
+      if (isLevel(from)) void scenes.replace(next[from], { coins });
     });
     useHook("game:again", () => {
-      void nav.send("AGAIN");
+      void engine.inject("scenes").replace("Level1");
     });
   },
 }));

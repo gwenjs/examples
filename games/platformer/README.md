@@ -3,7 +3,7 @@
 A small 2D platformer: a lantern-headed walker runs and jumps over three short levels, rides moving platforms, picks up coins and reaches the flag. Falling off the world restarts the level. All art is CSS and inline SVG, all sounds are generated with Web Audio.
 
 - Keys: Left / Right to run, Space or Up to jump (hold Space to keep hopping). Enter on the end screen plays again.
-- Packages: `@gwenjs/physics2d` (dynamic player, fixed blocks, kinematic platforms), `@gwenjs/camera2d` (follows the player), scene router with 3 levels and an end screen, layouts / `placeActor` (one layout per level), `onEnter` / `onExit` with `await`, `@gwenjs/renderer-html` (world layer, HUD layer), `@gwenjs/input` (keyboard).
+- Packages: `@gwenjs/physics2d` (dynamic player, fixed blocks, kinematic platforms), `@gwenjs/camera2d` (follows the player), scene navigation with 3 levels and an end screen, layouts / `placeActor` (one layout per level), `onEnter` / `onExit` with `await`, `@gwenjs/renderer-html` (world layer, HUD layer), `@gwenjs/input` (keyboard).
 - Run it: `node scripts/run-game.mjs platformer` from the repo root.
 - Test: `tests/platformer.spec.ts`, two Playwright tests that play the game with the real keyboard. No test hook: they read DOM boxes and the HUD text with `expect.poll`.
 - Served as built: `playwright.config.ts` starts `gwen preview` on port 4175.
@@ -13,7 +13,7 @@ A small 2D platformer: a lantern-headed walker runs and jumps over three short l
 - Units: physics runs in metres (y points down, gravity +30), the DOM in pixels, 50 px per metre (`src/units.ts`). The player is 1 m wide and 1 m high.
 - `src/levels/data.ts`: the three levels as plain data. `src/levels/layouts.ts`: one `defineLayout` per level, which places blocks, moving platforms, coins and the flag with `placeActor`.
 - `src/levels/use-level.ts`: the body of every level scene. `onEnter` awaits the layout, then spawns the HUD and the player. `onExit` tears everything down. A `level:fell` hook restarts the level with the coins it started with.
-- `src/plugins/navigation.ts`: the only file that imports the router. Scenes emit `level:complete` (with the coins) and the plugin sends `NEXT`, so no scene imports the router (no import cycle).
+- `src/plugins/navigation.ts`: scenes emit `level:complete` (with the coins) and `game:again`; the plugin maps the current scene to the next one with a `next` table and calls `replace(name, { coins })`. The level reads the coins in `onEnter((params) => ...)`.
 - `src/actors/`: `Player` (dynamic body, camera target), `Block` (fixed collider), `Mover` (kinematic platform, ping-pong), `Coin`, `Flag`, `Hud`, `Banner`.
 - Coins and the flag use a box overlap test against the player. I did not try physics sensors.
 

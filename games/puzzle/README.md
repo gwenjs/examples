@@ -2,7 +2,7 @@
 
 A box-pushing grid puzzle without physics. You are a firefly keeper in a night greenhouse: push the glow pods onto the soil beds (the dashed rings). 3 levels, a move counter, undo and restart.
 
-- Packages validated: the WASM variant `light` (`engine: { variant: "light" }`), systems with `useQuery` (`MoveSystem`, `SolvedSystem`), custom hooks (`defineHooks` + `GwenRuntimeHooks`, `src/hooks.ts`), `@gwenjs/input` (keyboard, mouse, touch), the scene router (level 1 -> 2 -> 3 -> done), `@gwenjs/renderer-html` (world layer `board`, screen layer `hud`). Sounds are plain Web Audio beeps (`src/plugins/sound.ts`), no `@gwenjs/audio`.
+- Packages validated: the WASM variant `light` (`engine: { variant: "light" }`), systems with `useQuery` (`MoveSystem`, `SolvedSystem`), custom hooks (`defineHooks` + `GwenRuntimeHooks`, `src/hooks.ts`), `@gwenjs/input` (keyboard, mouse, touch), scene navigation (level 1 -> 2 -> 3 -> done), `@gwenjs/renderer-html` (world layer `board`, screen layer `hud`). Sounds are plain Web Audio beeps (`src/plugins/sound.ts`), no `@gwenjs/audio`.
 - Run it: `node scripts/run-game.mjs puzzle` from the repo root (needs pnpm 10 first on `PATH`).
 - Served as built: `playwright.config.ts` starts `gwen preview` on port 4176.
 
@@ -24,7 +24,7 @@ A level is solved when every box is on a target. The next level loads by itself.
 - `src/components.ts`: `GridPos { col, row }` plus the tags `WallTag`, `TargetTag`, `BoxTag`, `PlayerTag`. The rules read and write only `GridPos`.
 - `src/actors/`: one actor per kind of cell, drawn with CSS and inline SVG, one cell (40 px) wide. Box and keeper copy their `GridPos` to the transform each frame; `follow` puts the DOM element on the entity.
 - `src/systems/MoveSystem.ts`: input, step, push, undo, restart. It queries `[GridPos, WallTag]`, `[GridPos, BoxTag]` and `[GridPos, PlayerTag]`. `SolvedSystem.ts` runs after it and emits `puzzle:solved` once.
-- `src/hooks.ts`: `puzzle:moved`, `puzzle:undone`, `puzzle:restarted`, `puzzle:solved`. The HUD redraws on them, `plugins/sound.ts` plays a beep on them, `plugins/navigation.ts` sends `NEXT` to the router on `puzzle:solved` (a scene must not import the router, so this lives in a plugin).
+- `src/hooks.ts`: `puzzle:moved`, `puzzle:undone`, `puzzle:restarted`, `puzzle:solved`. The HUD redraws on them, `plugins/sound.ts` plays a beep on them, `plugins/navigation.ts` enters the next scene by name on `puzzle:solved`, with the moves as params (`replace(name, { moves })`).
 - `src/level.ts`: the scene body shared by `scenes/Level1Scene.ts`, `Level2Scene.ts`, `Level3Scene.ts` (a scene name must be a literal, so one file per level).
 
 ## Tests

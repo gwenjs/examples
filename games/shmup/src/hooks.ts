@@ -1,7 +1,7 @@
 import { defineHooks } from "@gwenjs/core";
 import type { InferHooks } from "@gwenjs/schema";
 
-// Scenes never import the router: they emit a `nav:*` event, src/plugins/navigation.ts turns it into a transition.
+// Scenes emit a `nav:*` event, src/plugins/navigation.ts enters the next scene by name.
 export const NavHooks = defineHooks({
   "nav:start": (): void => undefined,
   "nav:gameOver": (): void => undefined,

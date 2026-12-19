@@ -18,7 +18,7 @@ A 2D shoot'em up. You fly a small moth-shaped ship. Three waves of drifters come
 | Package | What the game does with it | Fallback |
 |---|---|---|
 | core: actor pools | `defineActorPool` / `useActorPool` for bullets, enemies, enemy bullets (`src/pools.ts`); `onReset` / `onRelease`; `stats().active` decides when a wave is over | none |
-| core: scene router | Title, Game, GameOver with `defineSceneRouter`; scenes never import the router, a local plugin turns `nav:*` hooks into transitions | none |
+| core: scene navigator | Title, Game, GameOver; scenes emit `nav:*` hooks, a local plugin enters the next scene by name with `replace` | none |
 | `physics2d` | Bodies, colliders, collision layers, contact events between a sensor and a solid body | The body composables are used for the boss only. The ship, the bullets and the enemies use the service (`usePhysics2D().addRigidBody` / `addBoxCollider`), see Frictions 5 to 7 |
 | `input` | Keyboard and gamepad actions (`Move`, `Fire`, `Confirm`), one context | Not the `@gwenjs/input` module and not `defineInputSchema`: `InputPlugin` in `plugins` and `defineAction` + `defineInputContext` + `bind`, see Frictions 1 to 3 |
 | `camera2d` | `use2DCamera` in an actor, `shake` on a hit | The shake is real but only moves the world layer by a fraction of a pixel, so a CSS red glow was added (Frictions 8) |

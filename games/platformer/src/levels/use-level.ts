@@ -40,7 +40,7 @@ export function useLevel(level: LevelDef, layoutDef: LayoutDefinition<Record<str
   }
 
   onEnter(async (params) => {
-    // The coins of the previous level come with the router event.
+    // The coins of the previous level come with the navigation params.
     startCoins = Number(params?.coins ?? 0);
     await build();
   });

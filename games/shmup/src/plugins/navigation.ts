@@ -1,14 +1,13 @@
 import { useHook } from "@gwenjs/core";
-import { useSceneRouter } from "@gwenjs/core/scene";
-import { AppRouter } from "../router";
+import { definePlugin } from "@gwenjs/kit/plugin";
 
-// Wired in a local plugin, outside the scene graph: a scene that imported the router would be a circular import.
-export default () => ({
+// Scenes emit a `nav:*` event, this plugin enters the scene by name. The `scenes` service exists once the scenes
+// have started: it is read when the event fires, not at setup.
+export default definePlugin(() => ({
   name: "app:navigation",
-  setup() {
-    const nav = useSceneRouter(AppRouter);
-    useHook("nav:start", () => void nav.send("START"));
-    useHook("nav:gameOver", () => void nav.send("GAME_OVER"));
-    useHook("nav:restart", () => void nav.send("RESTART"));
+  setup(engine) {
+    useHook("nav:start", () => void engine.inject("scenes").replace("Game"));
+    useHook("nav:gameOver", () => void engine.inject("scenes").replace("GameOver"));
+    useHook("nav:restart", () => void engine.inject("scenes").replace("Game"));
   },
-});
+}));
