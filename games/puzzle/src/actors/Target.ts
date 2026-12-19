@@ -17,10 +17,15 @@ export const Target = defineActor(
     const html = useHTML("board", String(id));
     pos.$set({ col: props.col, row: props.row });
     onStart(() => {
-      transform.setPosition(props.ox + props.col * CELL, props.oy + props.row * CELL);
+      const x = props.ox + props.col * CELL;
+      const y = props.oy + props.row * CELL;
+      transform.setPosition(x, y);
       html.mount(
         `<div data-target style="width:${CELL}px;height:${CELL}px"><svg width="${CELL}" height="${CELL}" viewBox="0 0 40 40" style="display:block"><circle cx="20" cy="20" r="12" fill="#3a2a12" stroke="#e8c15a" stroke-width="3" stroke-dasharray="5 4"/></svg></div>`,
       );
+      // Placed on its cell now: `follow` reads the transform only from a later frame, and an unplaced slot
+      // sits at world (0, 0), the centre of the viewport.
+      html.syncWorldPosition(x, y);
       html.follow(id);
     });
   },
