@@ -22,7 +22,7 @@ async function hold(page: Page, key: string, effect: () => Promise<void>): Promi
   await nextFrames(page);
 }
 
-/** Resolves after `count` more pairs of animation frames: the time the router needs to swap a scene. */
+/** Resolves after `count` more pairs of animation frames: the time a navigation needs to swap a scene. */
 async function frames(page: Page, count: number): Promise<void> {
   for (let i = 0; i < count; i += 1) await nextFrames(page);
 }
@@ -84,7 +84,7 @@ test("solving level 1 loads level 2", async ({ page }) => {
 
   // First push: the box is one cell short of the target, the level is not solved yet.
   await hold(page, "ArrowRight", () => expect(moves).toHaveText("1"));
-  // The router needs a few frames to swap a scene. Read the DOM once after them: a retrying `expect` would pass
+  // A navigation needs a few frames to swap a scene. Read the DOM once after them: a retrying `expect` would pass
   // on the old scene if the swap had not happened yet. A premature solve would show level 2 (2 boxes, 0 moves).
   await frames(page, 5);
   expect(await level.getAttribute("data-level")).toBe("1");
@@ -96,6 +96,52 @@ test("solving level 1 loads level 2", async ({ page }) => {
 
   await expect(level).toHaveAttribute("data-level", "2");
   await expect(page.locator("[data-box]")).toHaveCount(2);
+});
+
+/**
+ * Plays `keys` one by one. Each key is held until the move counter shows the next value; the last one,
+ * which solves the level, is held until `solved` passes instead (the counter leaves with the scene).
+ */
+async function play(page: Page, keys: readonly string[], solved: () => Promise<void>): Promise<void> {
+  const moves = page.locator("[data-moves]");
+  for (const [index, key] of keys.entries()) {
+    const last = index === keys.length - 1;
+    await hold(page, key, () => (last ? solved() : expect(moves).toHaveText(String(index + 1))));
+  }
+}
+
+const UP = "ArrowUp";
+const DOWN = "ArrowDown";
+const LEFT = "ArrowLeft";
+const RIGHT = "ArrowRight";
+
+test("the moves of the last level reach the done screen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const level = page.locator("[data-level]");
+  await expect(level).toHaveAttribute("data-level", "1");
+  await expect(page.locator("[data-box]")).toHaveCount(1);
+  await play(page, [RIGHT, RIGHT], () => expect(level).toHaveAttribute("data-level", "2"));
+
+  await expect(page.locator("[data-box]")).toHaveCount(2);
+  await expect(page.locator("[data-moves]")).toHaveText("0");
+  // prettier-ignore
+  await play(page, [RIGHT, UP, LEFT, UP, RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT, LEFT, UP, RIGHT, UP, LEFT], () =>
+    expect(level).toHaveAttribute("data-level", "3"));
+
+  await expect(page.locator("[data-box]")).toHaveCount(3);
+  await expect(page.locator("[data-moves]")).toHaveText("0");
+  // 28 moves: the done screen gets them only through the params of the navigation.
+  // prettier-ignore
+  const level3 = [
+    UP, UP, RIGHT, DOWN, RIGHT, UP,
+    LEFT, LEFT, DOWN, DOWN, LEFT, DOWN, LEFT, LEFT, UP, UP, RIGHT, UP, RIGHT, UP, LEFT,
+    DOWN, DOWN, DOWN, LEFT, DOWN, RIGHT, RIGHT,
+  ];
+  await play(page, level3, () => expect(page.locator("[data-done]")).toBeVisible());
+
+  await expect(page.locator("[data-done]")).toContainText(`Last level solved in ${level3.length} moves.`);
+  expect(level3.length).toBe(28);
 });
 
 test("undo puts the box back", async ({ page }) => {
