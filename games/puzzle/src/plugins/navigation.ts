@@ -1,18 +1,24 @@
 import { useHook } from "@gwenjs/core";
-import { useSceneRouter } from "@gwenjs/core/scene";
 import { definePlugin } from "@gwenjs/kit/plugin";
-import { AppRouter } from "../router";
+
+/** The scene that follows each level, by `defineScene` name. */
+const next = { level1: "level2", level2: "level3", level3: "done" } as const;
+
+function isLevel(name: string | null): name is keyof typeof next {
+  return name !== null && Object.hasOwn(next, name);
+}
 
 /**
- * A solved level goes to the next scene. It lives in a plugin, not in a scene: a scene that imports
- * the router would make a circular import.
+ * A solved level enters the next scene, with the moves it took. The `scenes` service exists once the scenes have
+ * started: it is read when the hook fires.
  */
 export default definePlugin(() => ({
   name: "puzzle:navigation",
-  setup() {
-    const nav = useSceneRouter(AppRouter);
+  setup(engine) {
     useHook("puzzle:solved", (_level, moves) => {
-      void nav.send("NEXT", { moves });
+      const scenes = engine.inject("scenes");
+      const from = scenes.current;
+      if (isLevel(from)) void scenes.replace(next[from], { moves });
     });
   },
 }));

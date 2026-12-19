@@ -7,8 +7,8 @@ Small, playable games that validate the GWEN framework for real. Each game is an
 | Game | Kind | Packages validated |
 |---|---|---|
 | `hello` | skeleton: a square moved with the arrow keys (exists) | `input`, `renderer-html` |
-| `shmup` | 2D shoot'em up (planned) | actor pools, `physics2d` sensors and collisions, `input` keyboard and gamepad, `camera2d` shake, `audio`, `renderer-html` HUD, scene router |
-| `platformer` | 2D platformer (planned) | `physics2d` dynamic and kinematic bodies, `camera2d` follow, scene router, layouts / `placeActor`, `onEnter` / `onExit` with `await` |
+| `shmup` | 2D shoot'em up (planned) | actor pools, `physics2d` sensors and collisions, `input` keyboard and gamepad, `camera2d` shake, `audio`, `renderer-html` HUD, scene navigation |
+| `platformer` | 2D platformer (planned) | `physics2d` dynamic and kinematic bodies, `camera2d` follow, scene navigation, layouts / `placeActor`, `onEnter` / `onExit` with `await` |
 | `puzzle` | box-pushing puzzle, no physics (planned) | WASM variant `light`, systems with `useQuery`, `defineHooks` + `GwenRuntimeHooks`, mouse and touch input, scene transitions, undo |
 | `rts` | simple harvest RTS (planned) | many actors, batch systems, mouse box selection, `camera2d` pan and zoom, `renderer-html` with many elements, `audio`, enemy AI |
 | `sandbox3d` | destructible 3D sandbox (planned) | `physics3d`, `physics3d-fracture`, `renderer-three`, `camera3d` orbit, `audio`, `inspector` |

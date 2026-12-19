@@ -70,6 +70,45 @@ test("jumping onto a platform raises the player", async ({ page }) => {
     .toBe(true);
 });
 
+test("the coins of level 1 reach the HUD of level 2", async ({ page }) => {
+  await page.goto("/");
+  const level = page.locator("[data-hud-level]");
+  const coins = page.locator("[data-hud-coins]");
+  // Zero: the first scene is entered with no params, the HUD starts at 0.
+  await expect(level).toHaveText("Level 1");
+  await expect(coins).toHaveText("Coins 0");
+
+  // The last count read on level 1, sampled every 50 ms: a coin and the flag are more than a second apart.
+  let carried = -1;
+  let arrived = -1;
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    await expect
+      .poll(
+        async () => {
+          const hud = await page.evaluate(() => ({
+            level: document.querySelector("[data-hud-level]")?.textContent ?? null,
+            coins: document.querySelector("[data-hud-coins]")?.textContent ?? null,
+          }));
+          const count = hud.coins === null ? -1 : Number(hud.coins.replace("Coins ", ""));
+          if (hud.level === "Level 1") carried = count;
+          if (hud.level === "Level 2") arrived = count;
+          return hud.level;
+        },
+        { intervals: [50], timeout: 45_000 },
+      )
+      .toBe("Level 2");
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
+
+  // The run picks coins up on level 1: a level 2 that starts at 0 lost the params of the navigation.
+  expect(carried).toBeGreaterThan(0);
+  expect(arrived).toBe(carried);
+});
+
 test("reaching the flag loads level 2", async ({ page }) => {
   await page.goto("/");
   const level = page.locator("[data-hud-level]");
