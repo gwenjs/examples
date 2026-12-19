@@ -25,7 +25,9 @@
     "@gwenjs/renderer-html": "1.0.0-integration.0.g0000000",
     "@gwenjs/renderer-three": "1.0.0-integration.0.g0000000",
     "@gwenjs/schema": "1.0.0-integration.0.g0000000",
-    "@gwenjs/vite": "1.0.0-integration.0.g0000000"
+    "@gwenjs/vite": "1.0.0-integration.0.g0000000",
+    "oxc-parser": "^0.123.0",
+    "oxc-walker": "^0.7.0"
   },
   "devDependencies": {
     "@gwenjs/cli": "1.0.0-integration.0.g0000000",
