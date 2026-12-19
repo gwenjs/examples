@@ -1,5 +1,5 @@
 import "@gwenjs/input/augment";
-import { bind, Composite2D, defineAction, defineInputContext, GamepadButtons, GamepadStick, Keys } from "@gwenjs/input";
+import { bind, Composite2D, defineAction, defineInputContext, GamepadButtons, GamepadStick, InputPlugin, Keys } from "@gwenjs/input";
 
 export const actions = {
   Move: defineAction("Move", { type: "axis2d" }),
@@ -19,3 +19,8 @@ export const GameplayContext = defineInputContext("gameplay", {
     bind(actions.Confirm, GamepadButtons.South),
   ],
 });
+
+/** The input plugin with the gameplay context. `gwen.config.ts` declares it by file and export. */
+export function GameplayInputPlugin(): ReturnType<typeof InputPlugin> {
+  return InputPlugin({ contexts: [GameplayContext], defaultActiveContexts: ["gameplay"] });
+}
