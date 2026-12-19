@@ -145,6 +145,25 @@ test("a second game starts again at wave 1", async ({ page }) => {
   await expect(page.locator("[data-hud-wave]")).toHaveText("1");
 });
 
+test("the nav hooks cycle Title, Game, GameOver, Game twice", async ({ page }) => {
+  // Two lost runs of about ten seconds each.
+  test.setTimeout(120_000);
+  const scenes = page.locator("[data-scene]");
+  await startGame(page);
+  await expect(scenes).toHaveCount(1);
+
+  for (let round = 1; round <= 2; round += 1) {
+    await loseTheRun(page);
+    // One scene at a time: the game scene left when the game over scene came in.
+    await expect(scenes).toHaveCount(1);
+    await confirmInto(page, "game");
+    await expect(scenes).toHaveCount(1);
+    // A fresh game scene each time: the counters start over.
+    await expect(page.locator("[data-hud-score]")).toHaveText("0");
+    await expect(page.locator("[data-hud-lives]")).toHaveText("3");
+  }
+});
+
 /** Where something is on screen: the centre of its bounding box, in pixels. */
 interface Spot {
   x: number;
