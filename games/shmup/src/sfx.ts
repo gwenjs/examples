@@ -1,10 +1,3 @@
-// The `audio` key of gwen.config.ts is not typed by @gwenjs/audio: its `augment.d.ts` is not in the package exports (see README, Frictions).
-declare module "@gwenjs/schema" {
-  interface GwenModuleOptions {
-    audio?: { buses?: Record<string, { volume?: number; muted?: boolean }> };
-  }
-}
-
 const SAMPLE_RATE = 22_050;
 
 interface Voice {
