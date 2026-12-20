@@ -3,6 +3,18 @@
 The smallest game of the repo: a red square that the arrow keys move.
 
 - Packages: `@gwenjs/input` (keyboard), `@gwenjs/renderer-html` (the square is a DOM element, `follow` places it on the entity).
+- Config: each module is an imported value, its options are the argument of the call, typed by the module:
+
+  ```ts
+  import input from "@gwenjs/input/module";
+  import rendererHtml from "@gwenjs/renderer-html/module";
+
+  export default defineConfig({
+    mainScene: "Game",
+    modules: [input(), rendererHtml({ layers: { hud: { order: 100, coordinate: "world" } } })],
+  });
+  ```
+
 - Run it: `node scripts/run-game.mjs hello` from the repo root.
 - Test: `tests/hello.spec.ts` presses ArrowRight with the real keyboard and waits (`expect.poll`) until the square's DOM x grew. No test hook.
 - Served as built: `playwright.config.ts` starts `gwen preview` on port 4173.
