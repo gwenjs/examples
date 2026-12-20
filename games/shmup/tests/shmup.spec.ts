@@ -89,6 +89,8 @@ test("the gamepad stick moves the ship and button A fires", async ({ page }) => 
   await setPad(0, true); // button A starts the game
   try {
     await expect(page.locator("[data-scene=game]")).toBeVisible();
+    // Release A: on the current stack, a button held across the scene change does not fire until it is pressed again.
+    await setPad(0, false);
     const ship = page.locator("[data-ship]");
     const x = async () => (await ship.boundingBox())?.x ?? Number.NaN;
     // The ship starts at the centre of the play field. A frame drawn before the camera of the game scene is active
