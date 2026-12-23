@@ -20,20 +20,29 @@ const HALF_HEIGHT = 36;
 const REST_Y = 110;
 const FIRE_EVERY = 1.1;
 const BOSS_BULLET_SPEED = 240;
+/** Sideways speed of the three shots. */
+const SPREAD = [-90, 0, 90];
 const BOSS_POINTS = 1000;
 
+const BossPrefab = definePrefab([], {
+  init: (_props: BossProps, set) => set.at(WIDTH / 2 / PPM, -HALF_HEIGHT / PPM),
+});
+
 /** The boss: it comes down, sways from side to side and fires three shots at a time. It does not die from a crash. */
-export const Boss = defineActor(definePrefab([]), (props: BossProps) => {
+export const Boss = defineActor(BossPrefab, (props: BossProps) => {
   const id = useEntityId();
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
-  const body = useKinematicBody({ initialPosition: { x: WIDTH / 2 / PPM, y: -HALF_HEIGHT / PPM } });
+  const body = useKinematicBody();
   physics.addBoxCollider(id, HALF_WIDTH / PPM, HALF_HEIGHT / PPM, { layer: "enemy", mask: ["bullet", "ship"] });
   let alive = true;
   let hp = BOSS_HP;
   let age = 0;
   let sinceShot = 0;
   let y = -HALF_HEIGHT;
+  const shot: EnemyBulletProps = { vx: 0, vy: BOSS_BULLET_SPEED, pool: props.bullets };
+  const muzzle: [number, number] = [0, 0];
+  const shotPlace = { at: muzzle };
   const bar = shape("position:absolute;left:0;top:0;height:6px;background:#ff5d73;width:100%");
 
   const hostile: Hostile = {
@@ -85,8 +94,11 @@ export const Boss = defineActor(definePrefab([]), (props: BossProps) => {
     sinceShot += dt;
     if (sinceShot >= FIRE_EVERY && y >= REST_Y) {
       sinceShot = 0;
-      for (const vx of [-90, 0, 90]) {
-        props.bullets.acquire({ x, y: y + HALF_HEIGHT, vx, vy: BOSS_BULLET_SPEED, pool: props.bullets });
+      muzzle[0] = x / PPM;
+      muzzle[1] = (y + HALF_HEIGHT) / PPM;
+      for (const vx of SPREAD) {
+        shot.vx = vx;
+        props.bullets.acquire(shot, shotPlace);
       }
     }
   });

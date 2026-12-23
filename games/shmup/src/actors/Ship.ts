@@ -36,6 +36,10 @@ export const Ship = defineActor(definePrefab([]), (props: ShipProps) => {
   // Not `useAction`: the state it returns at setup time is a snapshot that never changes, see README (Frictions).
   const player = usePlayer(0);
   let sinceShot = FIRE_EVERY;
+  // One props object and one place for every shot: `acquire()` reads them during the call.
+  const shot: BulletProps = { pool: props.bullets };
+  const nose: [number, number] = [0, 0];
+  const shotPlace = { at: nose };
   let element: HTMLElement | undefined;
 
   physics.addRigidBody(id, "dynamic", START_X / PPM, START_Y / PPM, { gravityScale: 0, fixedRotation: true });
@@ -87,7 +91,9 @@ export const Ship = defineActor(definePrefab([]), (props: ShipProps) => {
     sinceShot += dt;
     if (player.action(actions.Fire).isPressed && sinceShot >= FIRE_EVERY) {
       sinceShot = 0;
-      props.bullets.acquire({ x, y: y - HALF_HEIGHT, pool: props.bullets });
+      nose[0] = position.x;
+      nose[1] = position.y - HALF_HEIGHT / PPM;
+      props.bullets.acquire(shot, shotPlace);
       emit("fx:shoot");
     }
   });

@@ -1,5 +1,5 @@
 import { useActor, useActorPool } from "@gwenjs/core/actor";
-import { defineScene, onEnter, onExit, useSystem } from "@gwenjs/core/scene";
+import { defineScene, onEnter, useSystem } from "@gwenjs/core/scene";
 import { Boss } from "../actors/Boss";
 import { CameraRig } from "../actors/CameraRig";
 import { Hud } from "../actors/Hud";
@@ -25,12 +25,5 @@ export const GameScene = defineScene("Game", () => {
     camera.spawnOnce();
     hud.spawnOnce();
     ship.spawnOnce({ bullets });
-  });
-  // The pools are destroyed with the scene; the actors that are not pooled are despawned here.
-  onExit(() => {
-    ship.despawnAll();
-    boss.despawnAll();
-    hud.despawnAll();
-    camera.despawnAll();
   });
 });

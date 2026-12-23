@@ -1,15 +1,14 @@
-import { defineActor, definePrefab, onDestroy, onRelease, onReset, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, definePrefab, onDestroy, onRelease, onReset, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
 import type { ActorPool } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
-import { usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
+import { useKinematicBox } from "../kinematic-box";
 import { hostiles, type Hostile } from "../registry";
 
+/** A shot starts at the place given to `pool.acquire(props, place)`, in metres. */
 export interface EnemyBulletProps {
-  x: number;
-  y: number;
   /** Pixels per second. */
   vx: number;
   vy: number;
@@ -22,19 +21,20 @@ const RADIUS = 6;
 export const EnemyBullet = defineActor(definePrefab([]), (props: EnemyBulletProps) => {
   const id = useEntityId();
   const html = useHTML("world", String(id));
-  const physics = usePhysics2D();
-  let current = props;
+  const transform = useTransform();
+  const body = useKinematicBox({ halfWidth: RADIUS / PPM, halfHeight: RADIUS / PPM, layer: "enemyBullet", mask: ["ship"] });
+  // Read one by one, never the props object itself: the shooter changes it for its next shot.
+  let { vx, vy, pool } = props;
   let alive = false;
   let x = 0;
   let y = 0;
 
-  function place(next: EnemyBulletProps): void {
-    current = next;
+  /** The start of a life. The transform already holds the place of the `acquire()`. */
+  function begin(next: EnemyBulletProps): void {
+    ({ vx, vy, pool } = next);
     alive = true;
-    x = next.x;
-    y = next.y;
-    physics.addRigidBody(id, "kinematic", x / PPM, y / PPM);
-    physics.addBoxCollider(id, RADIUS / PPM, RADIUS / PPM, { layer: "enemyBullet", mask: ["ship"] });
+    x = transform.world.x * PPM;
+    y = transform.world.y * PPM;
     html.syncWorldPosition(x, y);
     html.setVisible(true);
     hostiles.set(id, hostile);
@@ -44,7 +44,7 @@ export const EnemyBullet = defineActor(definePrefab([]), (props: EnemyBulletProp
     if (!alive) return;
     alive = false;
     hostiles.delete(id);
-    current.pool.release(id);
+    pool.release(id);
   }
 
   const hostile: Hostile = {
@@ -63,25 +63,21 @@ export const EnemyBullet = defineActor(definePrefab([]), (props: EnemyBulletProp
         "data-enemy-bullet": "",
       }),
     );
-    place(props);
+    begin(props);
   });
-  onReset(place);
+  onReset(begin);
   onRelease(() => {
     alive = false;
     hostiles.delete(id);
-    physics.removeBody(id);
     html.setVisible(false);
   });
-  onDestroy(() => {
-    hostiles.delete(id);
-    physics.removeBody(id);
-  });
+  onDestroy(() => hostiles.delete(id));
 
   onUpdate((dt) => {
     if (!alive) return;
-    x += current.vx * dt;
-    y += current.vy * dt;
-    physics.setKinematicPosition(id, x / PPM, y / PPM);
+    x += vx * dt;
+    y += vy * dt;
+    body.moveTo(x / PPM, y / PPM);
     html.syncWorldPosition(x, y);
     if (y > HEIGHT + 20 || y < -20 || x < -20 || x > WIDTH + 20) retire();
   });

@@ -1,5 +1,5 @@
 import { useActor } from "@gwenjs/core/actor";
-import { defineScene, onEnter, onExit, useSystem } from "@gwenjs/core/scene";
+import { defineScene, onEnter, useSystem } from "@gwenjs/core/scene";
 import { GameOverView } from "../actors/GameOverView";
 import { ConfirmSystem } from "../systems/ConfirmSystem";
 
@@ -9,5 +9,4 @@ export const GameOverScene = defineScene("GameOver", () => {
   onEnter(() => {
     view.spawnOnce();
   });
-  onExit(() => view.despawnAll());
 });
