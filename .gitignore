@@ -5,3 +5,4 @@ dist/
 .npmrc
 test-results/
 playwright-report/
+.reenter/

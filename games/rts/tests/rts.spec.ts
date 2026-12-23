@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { ENEMY_BASE, PLAYER_BASE } from "../src/state";
 
 /** Credits shown at load (see README). */
 const START_CREDITS = 100;
@@ -269,4 +270,12 @@ test("an order lands under the cursor after a zoom in", async ({ page }) => {
       return Math.hypot(at.x - (target.x - 45 * scale), at.y - target.y);
     }, { timeout: 20_000 })
     .toBeLessThan(6);
+});
+
+test("both bases are drawn at their place in the world", async ({ page }) => {
+  await waitForStartView(page);
+  await frames(page, 5);
+  // The start view shows the world from (0, 0) at zoom 1: a client point is a world point.
+  expect(await centre(page.locator("[data-rts-base='player']"))).toEqual(PLAYER_BASE);
+  expect(await centre(page.locator("[data-rts-base='enemy']"))).toEqual(ENEMY_BASE);
 });
