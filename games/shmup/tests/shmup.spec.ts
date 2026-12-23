@@ -305,3 +305,198 @@ test("the boss can be beaten: the game over scene shows the result won", async (
   }
   await expect(page.locator("[data-gameover-result=won]")).toBeVisible();
 });
+
+/** The first frame of one life of a pooled actor: where its element was drawn, and what was drawn with it. */
+interface Birth extends Spot {
+  /** 1 for the first life of the slot, 2 for its first reuse. */
+  life: number;
+  /** Where the previous life of the same slot was last drawn, `null` for the first life. */
+  before: Spot | null;
+  /** What `sources` matched in the same frame: the ship, or the enemies that fire. */
+  sources: Spot[];
+}
+
+declare global {
+  interface Window {
+    births?: Birth[];
+  }
+}
+
+/**
+ * Records in the page, on every animation frame, the first visible place of each life of the elements that match
+ * `selector`. A slot is the parent of the element: it stays when its pooled actor is reused.
+ */
+async function recordBirths(page: Page, selector: string, sources: string) {
+  await page.evaluate(
+    ([wanted, others]) => {
+      const births: Birth[] = [];
+      window.births = births;
+      const slots = new Map<Element, { life: number; last: Spot; shown: boolean }>();
+      const spot = (element: Element): Spot => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2, kind: element.getAttribute("data-enemy") ?? "" };
+      };
+      const visible = (query: string) => [...document.querySelectorAll(query)].filter((element) => element.checkVisibility());
+      const frame = () => {
+        const seen = new Set<Element>();
+        for (const element of visible(wanted)) {
+          const key = element.parentElement;
+          if (key === null) continue;
+          seen.add(key);
+          const at = spot(element);
+          const slot = slots.get(key);
+          if (slot?.shown !== true) {
+            const life = (slot?.life ?? 0) + 1;
+            births.push({ ...at, life, before: slot?.last ?? null, sources: visible(others).map(spot) });
+            slots.set(key, { life, last: at, shown: true });
+          } else slot.last = at;
+        }
+        for (const [key, slot] of slots) if (!seen.has(key)) slot.shown = false;
+        requestAnimationFrame(frame);
+      };
+      frame();
+    },
+    [selector, sources] as const,
+  );
+}
+
+const births = (page: Page) => page.evaluate(() => window.births ?? []);
+const reused = async (page: Page) => (await births(page)).filter((birth) => birth.life > 1);
+
+/** From the centre of the ship to its nose, in pixels. */
+const NOSE = 20;
+
+test("a reused bullet slot shows at the new place on its first rendered frame", async ({ page }) => {
+  await startGame(page);
+  const shipX = async () => (await page.evaluate(look)).ship?.x ?? Number.NaN;
+  await expect.poll(shipX).toBeCloseTo(WIDTH / 2, 0);
+  await recordBirths(page, "[data-bullet]", "[data-ship]");
+
+  await page.keyboard.down("Space");
+  try {
+    await expect.poll(async () => (await births(page)).length).toBeGreaterThanOrEqual(3);
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(page.locator("[data-bullet]:visible")).toHaveCount(0);
+
+  await page.keyboard.down("ArrowLeft");
+  try {
+    await expect.poll(shipX).toBeLessThan(WIDTH / 2 - 150);
+  } finally {
+    await page.keyboard.up("ArrowLeft");
+  }
+  await page.keyboard.down("Space");
+  try {
+    await expect.poll(async () => (await reused(page)).length).toBeGreaterThan(0);
+  } finally {
+    await page.keyboard.up("Space");
+  }
+
+  for (const { x, y, life, before, sources } of await births(page)) {
+    const ship = sources[0];
+    if (ship === undefined) throw new Error("the ship is not on screen");
+    expect(Math.abs(x - ship.x), `x of life ${life}`).toBeLessThan(1);
+    expect(Math.abs(y - (ship.y - NOSE)), `y of life ${life}`).toBeLessThan(1);
+    // The slot really moved: its previous life was in the first column.
+    if (before !== null && life === 2) expect(before.x - x).toBeGreaterThan(100);
+  }
+});
+
+test("a reused enemy slot shows above the field on its first rendered frame", async ({ page }) => {
+  await startGame(page);
+  await recordBirths(page, "[data-enemy]", "[data-ship]");
+
+  // Let the first enemy come down before it is shot, so that its slot is given back far from the start.
+  const lowest = async () => Math.max(0, ...(await page.evaluate(look)).targets.map((target) => target.y));
+  await expect.poll(lowest, { timeout: 15_000 }).toBeGreaterThan(150);
+  await page.keyboard.down("Space");
+  try {
+    await expect.poll(async () => Number(await page.locator("[data-hud-score]").textContent())).toBeGreaterThan(0);
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect.poll(async () => (await reused(page)).length).toBeGreaterThan(0);
+
+  const [again] = await reused(page);
+  expect(again?.before?.y).toBeGreaterThan(60);
+  expect(again?.x).toBeCloseTo(WIDTH / 2, 0);
+  // It starts 24 px above the field and moves at 140 px/s: one frame (0.1 s at most) keeps it above.
+  expect(again?.y).toBeGreaterThan(-25);
+  expect(again?.y).toBeLessThan(-9);
+});
+
+test("the ship shoots down the whole first wave, the reused enemies too", async ({ page }) => {
+  await startGame(page);
+  // Six enemies of 100 points in the column of the ship, one per second: each one is shot before the next one comes,
+  // so they reuse the same slot. No other enemy crosses that column.
+  await page.keyboard.down("Space");
+  try {
+    await expect(page.locator("[data-hud-score]")).toHaveText("600", { timeout: 20_000 });
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(page.locator("[data-hud-lives]")).toHaveText("3");
+});
+
+test("a reused enemy bullet shows under the enemy that fires it, and the end of the run leaves nothing behind", async ({ page }) => {
+  // The boss fires enough to reuse the slots: the bot plays the whole run, about a minute. Won or lost, it does not matter here.
+  test.setTimeout(240_000);
+  await startGame(page);
+  await recordBirths(page, "[data-enemy-bullet]", "[data-enemy=shooter],[data-boss]");
+
+  const pilot = createPilot(WIDTH);
+  let held: Direction = 0;
+  await page.keyboard.down("Space");
+  try {
+    await expect
+      .poll(
+        async () => {
+          const view = await page.evaluate(look);
+          const next = pilot(view, Date.now());
+          if (next !== held) {
+            if (held !== 0) await page.keyboard.up(held < 0 ? "ArrowLeft" : "ArrowRight");
+            if (next !== 0) await page.keyboard.down(next < 0 ? "ArrowLeft" : "ArrowRight");
+            held = next;
+          }
+          return view.result;
+        },
+        { timeout: 200_000, intervals: [20] },
+      )
+      .not.toBeNull();
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowLeft");
+    await page.keyboard.up("ArrowRight");
+  }
+
+  const again = await reused(page);
+  expect(again.length).toBeGreaterThan(0);
+  // A shot starts 16 px under the centre of a shooter, 36 px under the one of the boss. It may have moved for one
+  // frame (0.1 s at most, 260 px/s down and 90 px/s to the side).
+  const astray = again.filter(
+    (shot) =>
+      !shot.sources.some((source) => {
+        const under = shot.y - source.y - (source.kind === "" ? 36 : 16);
+        return Math.abs(shot.x - source.x) < 10 && under > -1 && under < 27;
+      }),
+  );
+  expect(astray).toEqual([]);
+  await expect(page.locator("[data-boss],[data-ship],[data-enemy],[data-bullet],[data-enemy-bullet]")).toHaveCount(0);
+});
+
+test("leaving and entering the game again leaves no actor of the first run", async ({ page }) => {
+  const all = (selector: string) => page.locator(selector);
+  await startGame(page);
+  await expect(all("[data-scene=title]")).toHaveCount(0);
+  await expect(all("[data-ship]")).toHaveCount(1);
+
+  await loseTheRun(page);
+  await expect(all("[data-ship],[data-hud-score],[data-enemy],[data-bullet],[data-scene=game]")).toHaveCount(0);
+
+  await confirmInto(page, "game");
+  await expect(all("[data-scene=gameover]")).toHaveCount(0);
+  await expect(all("[data-ship]")).toHaveCount(1);
+  await expect(all("[data-hud-score]")).toHaveCount(1);
+  await expect(all("[data-scene=game]")).toHaveCount(1);
+});
