@@ -7,13 +7,16 @@ import { useBodyMesh } from "./body";
 
 export const BALL_RADIUS = 0.45;
 
+const BallPrefab = definePrefab([], {
+  init: ({ origin }: Pick<Throw, "origin">, set) => set.at3d(origin.x, origin.y, origin.z),
+});
+
 /** The thrown ball: heavy, fast, continuous collision so that it never tunnels through a block. */
-export const Ball = defineActor(definePrefab([]), (props: Throw & { state: SandboxState }) => {
+export const Ball = defineActor(BallPrefab, (props: Throw & { state: SandboxState }) => {
   const id = useEntityId();
   useDynamicBody({
     mass: 12,
     ccdEnabled: true,
-    initialPosition: props.origin,
     initialLinearVelocity: props.velocity,
   });
   useSphereCollider({ radius: BALL_RADIUS, restitution: 0.7 });

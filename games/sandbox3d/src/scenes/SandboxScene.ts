@@ -83,6 +83,5 @@ export const SandboxScene = defineScene("sandbox", () => {
   onExit(() => {
     window.removeEventListener("click", onClick);
     window.removeEventListener("keydown", onKey);
-    for (const actor of [ground, blocks, balls, fragments, stage, hud]) actor.despawnAll();
   });
 });

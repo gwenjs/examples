@@ -16,14 +16,17 @@ export interface FragmentProps {
   velocity: { x: number; y: number; z: number };
 }
 
+const FragmentPrefab = definePrefab([], {
+  init: ({ position, rotation }: Pick<FragmentProps, "position" | "rotation">, set) =>
+    set.at3d(position.x, position.y, position.z, rotation),
+});
+
 /** One piece of a broken block. The body sits on the block centre, the shard keeps its block-local corners. */
-export const Fragment = defineActor(definePrefab([]), (props: FragmentProps) => {
+export const Fragment = defineActor(FragmentPrefab, (props: FragmentProps) => {
   const id = useEntityId();
   useDynamicBody({
     // Same density as the block (mass 1 for 1 m3), but never a feather.
     mass: Math.max(0.05, props.shard.volume),
-    initialPosition: props.position,
-    initialRotation: props.rotation,
     initialLinearVelocity: props.velocity,
   });
   useConvexCollider({ vertices: props.shard.vertices });

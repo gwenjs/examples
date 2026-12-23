@@ -8,10 +8,14 @@ import { useBodyMesh } from "./body";
 /** One colour per wall row, bottom to top. */
 export const ROW_COLORS = [0xc4553a, 0xd98b2b, 0xe0c14a, 0x6fae6b];
 
+const BlockPrefab = definePrefab([], {
+  init: ({ x, y, z }: Pick<Cell, "x" | "y" | "z">, set) => set.at3d(x, y, z),
+});
+
 /** A unit block of the wall. */
-export const Block = defineActor(definePrefab([]), (props: Cell & { state: SandboxState }) => {
+export const Block = defineActor(BlockPrefab, (props: Cell & { state: SandboxState }) => {
   const id = useEntityId();
-  useDynamicBody({ mass: 1, initialPosition: { x: props.x, y: props.y, z: props.z } });
+  useDynamicBody({ mass: 1 });
   useBoxCollider({ w: BLOCK, h: BLOCK, d: BLOCK });
   useBodyMesh(new Mesh(new BoxGeometry(BLOCK, BLOCK, BLOCK), new MeshLambertMaterial({ color: ROW_COLORS[props.row] })));
   onStart(() => props.state.blocks.set(id, { id, row: props.row }));
