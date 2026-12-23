@@ -37,6 +37,8 @@ export const Mover = defineActor(definePrefab([]), (props: MoverDef) => {
         `box-sizing:border-box;width:${w}px;height:${h}px;border-radius:6px;` +
         `background:repeating-linear-gradient(90deg,#f4a261 0 12px,#e76f51 12px 24px)"></div>`,
     );
+    // The first `onUpdate` comes one frame after the element is drawn.
+    html.syncWorldPosition(props.x * PX, props.y * PX);
   });
   onDestroy(() => {
     velocities.delete(id);
