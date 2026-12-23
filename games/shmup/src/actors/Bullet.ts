@@ -1,15 +1,14 @@
-import { defineActor, definePrefab, onDestroy, onRelease, onReset, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, definePrefab, onDestroy, onEnable, onRelease, onReset, onStart, useEntityId } from "@gwenjs/core/actor";
 import type { ActorPool } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
-import { onContact, usePhysics2D } from "@gwenjs/physics2d";
+import { onContact, useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { PPM } from "../constants";
 import { CENTERED, shape } from "../dom";
 import { hostiles, otherOf, playerBullets } from "../registry";
 
+/** A bullet starts at the place given to `pool.acquire(props, place)`, in metres. */
 export interface BulletProps {
-  x: number;
-  y: number;
   /** The pool this bullet comes from, to give itself back. */
   pool: ActorPool<BulletProps, void>;
 }
@@ -27,19 +26,31 @@ export const Bullet = defineActor(definePrefab([]), (props: BulletProps) => {
   const id = useEntityId();
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
+  const body = useDynamicBody({ gravityScale: 0, fixedRotation: true });
+  useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, isSensor: true, layer: "bullet", mask: ["enemy"] });
   let pool = props.pool;
   let alive = false;
 
   /** Used by the first spawn and by every reuse: a pooled actor does not run its factory again. */
-  function place(next: BulletProps): void {
+  function begin(next: BulletProps): void {
     pool = next.pool;
     alive = true;
-    physics.addRigidBody(id, "dynamic", next.x / PPM, next.y / PPM, { gravityScale: 0, fixedRotation: true });
-    physics.addBoxCollider(id, HALF_WIDTH / PPM, HALF_HEIGHT / PPM, { isSensor: true, layer: "bullet", mask: ["enemy"] });
-    physics.setLinearVelocity(id, 0, -SPEED / PPM);
-    html.syncWorldPosition(next.x, next.y);
-    html.setVisible(true);
     playerBullets.set(id, bullet);
+  }
+
+  /** A body starts each life at rest, at the place of the bullet. Before its first step it gives that place. */
+  function launch(): void {
+    body.setVelocity(0, -SPEED / PPM);
+    draw();
+    html.setVisible(true);
+  }
+
+  /** Draws the bullet where its body is, and returns its height in pixels. */
+  function draw(): number {
+    const position = physics.getPosition(id);
+    if (position === null) return 0;
+    html.syncWorldPosition(position.x * PPM, position.y * PPM);
+    return position.y * PPM;
   }
 
   const bullet = {
@@ -60,19 +71,18 @@ export const Bullet = defineActor(definePrefab([]), (props: BulletProps) => {
         "data-bullet": "",
       }),
     );
-    place(props);
+    begin(props);
+    launch();
   });
-  onReset(place);
+  onReset(begin);
+  // On a reuse the body is back in the simulation after `onReset`: `useDynamicBody` put it there in its own `onEnable`.
+  onEnable(launch);
   onRelease(() => {
     alive = false;
     playerBullets.delete(id);
-    physics.removeBody(id);
     html.setVisible(false);
   });
-  onDestroy(() => {
-    playerBullets.delete(id);
-    physics.removeBody(id);
-  });
+  onDestroy(() => playerBullets.delete(id));
 
   onContact((contact) => {
     if (!alive || !contact.started) return;
@@ -83,10 +93,6 @@ export const Bullet = defineActor(definePrefab([]), (props: BulletProps) => {
   });
 
   onUpdate(() => {
-    if (!alive) return;
-    const position = physics.getPosition(id);
-    if (position === null) return;
-    html.syncWorldPosition(position.x * PPM, position.y * PPM);
-    if (position.y * PPM < -HALF_HEIGHT * 2) bullet.consume();
+    if (alive && draw() < -HALF_HEIGHT * 2) bullet.consume();
   });
 });
