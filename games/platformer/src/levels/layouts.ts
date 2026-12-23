@@ -8,6 +8,7 @@ import { level1, level2, level3, type LevelDef } from "./data";
 
 /**
  * Places every block, platform, coin and the flag of a level. `at` is in pixels, props in metres.
+ * A platform is the exception: its body starts at the pose of its transform, so its `at` is in metres.
  * Every handle is returned, as the `refs` of the layout.
  */
 function layoutOf(level: LevelDef) {
