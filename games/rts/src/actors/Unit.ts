@@ -4,18 +4,21 @@ import { useHTML } from "@gwenjs/renderer-html";
 import { Carrier, Hp, Kind, Move, Pos, Team, Weapon } from "../components";
 import type { UnitProps } from "../state";
 
-export const UnitPrefab = definePrefab([
-  { def: Pos, defaults: { x: 0, y: 0 } },
-  { def: Move, defaults: { tx: 0, ty: 0, speed: 100, mode: 0 } },
-  { def: Team, defaults: { side: 0 } },
-  { def: Hp, defaults: { hp: 40, max: 40 } },
-  { def: Carrier, defaults: { load: 0, cap: 0, job: 0 } },
-  { def: Weapon, defaults: { range: 0, dmg: 0, rate: 1, cd: 0 } },
-  { def: Kind, defaults: { kind: 0 } },
-]);
+export const UnitPrefab = definePrefab([Pos, Move, Team, Hp, Carrier, Weapon, Kind], {
+  init: (p: UnitProps, set) => {
+    set(Pos, { x: p.x, y: p.y });
+    set(Move, { tx: p.tx, ty: p.ty, speed: p.speed, mode: p.mode });
+    set(Team, { side: p.side });
+    set(Hp, { hp: p.hp, max: p.max });
+    set(Carrier, { cap: p.cap });
+    set(Weapon, { range: p.range, dmg: p.dmg, rate: p.rate });
+    set(Kind, { kind: p.kind });
+    set.at(p.x, p.y);
+  },
+});
 
 /** A harvester or a fighter: a small CSS shape that follows its `Pos`. The systems move `Pos`, the actor copies it. */
-export const UnitActor = defineActor(UnitPrefab, (props: UnitProps) => {
+export const UnitActor = defineActor(UnitPrefab, () => {
   const id = useEntityId();
   const transform = useTransform();
   const html = useHTML("units", String(id));
@@ -23,23 +26,11 @@ export const UnitActor = defineActor(UnitPrefab, (props: UnitProps) => {
   const kind = useComponent(Kind);
   const team = useComponent(Team);
   const hp = useComponent(Hp);
-  const move = useComponent(Move);
-  const carrier = useComponent(Carrier);
-  const weapon = useComponent(Weapon);
   let node: HTMLElement | null = null;
   let ticks = 0;
   onStart(() => {
-    // The spawn props do not reach the prefab components by themselves (README Frictions, 4): set them here.
-    pos.$set({ x: props.x, y: props.y });
-    move.$set({ tx: props.tx, ty: props.ty, speed: props.speed, mode: props.mode });
-    team.$set({ side: props.side });
-    hp.$set({ hp: props.hp, max: props.max });
-    carrier.$set({ cap: props.cap });
-    weapon.$set({ range: props.range, dmg: props.dmg, rate: props.rate });
-    kind.$set({ kind: props.kind });
     html.mount(`<div class="rts-u" data-rts-id="${id}"></div>`);
     html.follow(id);
-    transform.setPosition(pos.x, pos.y);
   });
   onUpdate(() => {
     transform.setPosition(pos.x, pos.y);

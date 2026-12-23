@@ -1,5 +1,5 @@
 import { useActor } from "@gwenjs/core/actor";
-import { defineScene, onEnter, onExit } from "@gwenjs/core/scene";
+import { defineScene, onEnter } from "@gwenjs/core/scene";
 import { Done } from "../actors/Done";
 
 export const DoneScene = defineScene("done", () => {
@@ -7,5 +7,4 @@ export const DoneScene = defineScene("done", () => {
   onEnter((params) => {
     done.spawnOnce({ moves: Number(params?.moves ?? 0) });
   });
-  onExit(() => done.despawnAll());
 });

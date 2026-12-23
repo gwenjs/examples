@@ -1,5 +1,5 @@
 import { useActor } from "@gwenjs/core/actor";
-import { onEnter, onExit, useSystem } from "@gwenjs/core/scene";
+import { onEnter, useSystem } from "@gwenjs/core/scene";
 import { Box } from "./actors/Box";
 import { Hud } from "./actors/Hud";
 import { Player } from "./actors/Player";
@@ -34,9 +34,5 @@ export function useLevel(index: number): void {
     for (const cell of level.boxes) boxes.spawn({ ...cell, ox, oy });
     player.spawn({ ...level.player, ox, oy });
     hud.spawn({ level: state.level });
-  });
-
-  onExit(() => {
-    for (const actor of [walls, targets, boxes, player, hud]) actor.despawnAll();
   });
 }
