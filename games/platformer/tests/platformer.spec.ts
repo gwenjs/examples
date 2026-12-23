@@ -182,3 +182,56 @@ test("a level change and a restart after a fall leave only the actors of the new
   // A physics body left behind by the first life is an engine error, not a DOM element.
   expect(errors).toEqual([]);
 });
+
+declare global {
+  interface Window {
+    /** Centre of the moving platform relative to the centre of the step, in its first drawn frames, in pixels. */
+    moverOffsets?: { x: number; y: number }[];
+  }
+}
+
+test("a moving platform starts at its place in the level", async ({ page }) => {
+  const FRAMES = 5;
+  // Level 2 is the first level with a moving platform. It has one, and one step, which does not move.
+  const [mover] = level2.movers;
+  const step = level2.blocks.find((block) => block.kind === "step");
+  if (!mover || !step) throw new Error("level 2 has no moving platform or no step");
+  const place = { x: (mover.x - step.x) * PLATFORM_HEIGHT, y: (mover.y - step.y) * PLATFORM_HEIGHT };
+
+  await page.addInitScript((frames) => {
+    const offsets: { x: number; y: number }[] = [];
+    window.moverOffsets = offsets;
+    const centre = (selector: string): { x: number; y: number } | undefined => {
+      const found = document.querySelector(selector)?.getBoundingClientRect();
+      return found && { x: found.x + found.width / 2, y: found.y + found.height / 2 };
+    };
+    const sample = (): void => {
+      const at = centre('[data-block="mover"]');
+      const reference = centre('[data-block="step"]');
+      if (at && reference) offsets.push({ x: at.x - reference.x, y: at.y - reference.y });
+      if (offsets.length < frames) requestAnimationFrame(afterPaint);
+    };
+    // A timer set in an animation frame runs once that frame is painted: it reads what the player sees.
+    const afterPaint = (): void => {
+      setTimeout(sample, 0);
+    };
+    requestAnimationFrame(afterPaint);
+  }, FRAMES);
+  await page.goto("/");
+  const level = page.locator("[data-hud-level]");
+  await expect(level).toHaveText("Level 1");
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    await expect(level).toHaveText("Level 2", { timeout: 45_000 });
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
+  const offsets = (): Promise<{ x: number; y: number }[]> => page.evaluate(() => window.moverOffsets ?? []);
+  await expect.poll(async () => (await offsets()).length, { timeout: 15_000 }).toBe(FRAMES);
+
+  // One metre of slack: at 2 m/s and at most 4 steps of 1/60 s per frame, 5 frames move the platform 0.7 m.
+  const strays = (await offsets()).filter((at) => Math.hypot(at.x - place.x, at.y - place.y) > PLATFORM_HEIGHT);
+  expect(strays).toEqual([]);
+});
