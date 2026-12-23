@@ -2,7 +2,7 @@
 
 A destructible 3D sandbox: a wall of blocks, a click throws a ball, the blocks that it hits break into fragments, an orbit camera, a reset button, generated Web Audio sounds and a HUD with the live fragment count.
 
-**Status: works, the four tests pass.** The wall, the throw, the fracture, the sounds, the HUD and the reset work, and the four tests pass. The orbit camera of `@gwenjs/camera3d` used to point away from its target; that is fixed (Frictions, number 8) and the page now shows the wall in front of the camera. A thrown ball bounces on the ground (numeric `restitution`, Frictions, number 13) and the slab is drawn with its top at y = 0 (Frictions, number 12). Two tests read the drawn 3D scene (see Tests); none reads the camera: I checked it by eye on screenshots of the built game.
+**Status: works, the seven tests pass.** The wall, the throw, the fracture, the sounds, the HUD and the reset work, and the seven tests pass. The orbit camera of `@gwenjs/camera3d` used to point away from its target; that is fixed (Frictions, number 8) and the page now shows the wall in front of the camera. A thrown ball bounces on the ground (numeric `restitution`, Frictions, number 13) and the slab is drawn with its top at y = 0 (Frictions, number 12). Five tests read the drawn 3D scene (see Tests); none reads the camera: I checked it by eye on screenshots of the built game.
 
 ## How to play
 
@@ -18,7 +18,7 @@ A destructible 3D sandbox: a wall of blocks, a click throws a ball, the blocks t
 
 ## Tests
 
-`tests/sandbox3d.spec.ts` plays the built game in Chromium with the real mouse (`page.mouse.click`, `locator.click`). It has no hook in the game. It reads the HUD (`[data-sandbox-hud]`, `[data-fragments]`, `[data-blocks]`, `[data-reset]`), because the canvas is not DOM, and the drawn 3D scene through a stub of `window.__THREE_DEVTOOLS__` that the spec sets before the page loads (`tests/sandbox3d.spec.ts:59-66`): the stub receives the three.js `Scene` and the spec reads the world position of the meshes it finds by geometry (slab, block, ball). It reads the start count from the HUD, never hard-codes it. The `page` fixture closes the page and the context after each test. Waits are `expect` / `expect.poll` with a 90 s timeout, never a sleep.
+`tests/sandbox3d.spec.ts` plays the built game in Chromium with the real mouse (`page.mouse.click`, `locator.click`). It has no hook in the game. It reads the HUD (`[data-sandbox-hud]`, `[data-fragments]`, `[data-blocks]`, `[data-reset]`), because the canvas is not DOM, and the drawn 3D scene through a stub of `window.__THREE_DEVTOOLS__` that the spec sets before the page loads (`tests/sandbox3d.spec.ts:76-83`): the stub receives the three.js `Scene` and the spec reads the world position of the meshes it finds by geometry (slab, block, ball). It reads the start count from the HUD, never hard-codes it. The `page` fixture closes the page and the context after each test. Waits are `expect` / `expect.poll` with a 90 s timeout, never a sleep.
 
 | Acceptance (EX-5) | Test |
 |---|---|
@@ -26,8 +26,11 @@ A destructible 3D sandbox: a wall of blocks, a click throws a ball, the blocks t
 | reset restores the wall (count back to its start value) | `reset restores the wall`: throw, fragments above start and blocks below their start, click `[data-reset]`, fragments equal the start count and blocks equal their start count (the whole wall is back) |
 | the slab is drawn where its collider is (top y = 0), no Group | `the slab is drawn with its top where the blocks stand`: waits until the lowest block mesh is drawn at y = 0.5 (one frame was rendered), then the slab top (`y + 0.5`) is 0 and equals the bottom of that block, both within 0.02 |
 | a thrown ball bounces and is never drawn sunk | `a thrown ball bounces on the ground`: a click on the bottom-right corner, the ball mesh y is recorded every animation frame; after the landing (y at or under 0.6) the peak is above 3 m (measured 5.22 m; 1.27 m with `restitution` removed from `Ball.ts` only), and over the slab the lowest y is at least 0.4 (measured 0.443) |
+| a block starts at its cell | `every block of the wall starts at its cell`: the first drawn pose of each block against `wallCells()`, within 5 cm |
+| a ball starts at the origin of its throw | `a thrown ball starts in front of the camera, on the clicked ray`: the first drawn pose of the ball against `aim()` for that click, within 1 cm |
+| a fragment starts at the pose of its block | `the fragments start at the place of the broken block, turned by the hit`: one start pose per broken block, near the last drawn place of that block, with a rotation |
 
-The four tests pass on the built game. The two first read the HUD only. The two others read the world position of meshes, not the camera, so no test fails if the camera turns its back to the wall again. In round 3 I looked at screenshots of the built game, taken by a throw-away spec that is not kept: the wall is on screen, centred; a click on the top-right block breaks the top-right block, a click on the bottom-left block breaks the bottom-left one; with the orbit running for 4 s, a click on the middle of the page still hits the wall.
+The seven tests pass on the built game. The two first read the HUD only. The five others read the world position of meshes, not the camera, so no test fails if the camera turns its back to the wall again. In round 3 I looked at screenshots of the built game, taken by a throw-away spec that is not kept: the wall is on screen, centred; a click on the top-right block breaks the top-right block, a click on the bottom-left block breaks the bottom-left one; with the orbit running for 4 s, a click on the middle of the page still hits the wall.
 
 ## Frictions
 
