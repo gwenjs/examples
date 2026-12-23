@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { level2 } from "../src/levels/data";
 
 /** Pixels per metre of the game: the platform of level 1 is one metre high. */
 const PLATFORM_HEIGHT = 50;
@@ -125,4 +126,59 @@ test("reaching the flag loads level 2", async ({ page }) => {
     await page.keyboard.up("Space");
     await page.keyboard.up("ArrowRight");
   }
+});
+
+/** The actors on the page, counted by kind. */
+const actors = (page: Page) =>
+  page.evaluate(() => {
+    const count = (selector: string) => document.querySelectorAll(selector).length;
+    return {
+      huds: count("[data-hud-level]"),
+      players: count("[data-player]"),
+      blocks: count("[data-block]"),
+      coins: count("[data-coin]"),
+      flags: count("[data-flag]"),
+    };
+  });
+
+test("a level change and a restart after a fall leave only the actors of the new entry", async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const level2Actors = {
+    huds: 1,
+    players: 1,
+    blocks: level2.blocks.length + level2.movers.length,
+    coins: level2.coins.length,
+    flags: 1,
+  };
+  await page.goto("/");
+  const level = page.locator("[data-hud-level]");
+  await expect(level).toHaveText("Level 1");
+
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    await expect(level).toHaveText("Level 2", { timeout: 45_000 });
+    await expect.poll(() => actors(page)).toEqual(level2Actors);
+
+    // No jump any more: the player runs into the first gap, falls, and the level restarts. Every element of the
+    // first life is marked, so a new player shows the restart and a mark that stays shows an actor left behind.
+    await page.keyboard.up("Space");
+    await page
+      .locator("[data-player], [data-block], [data-coin], [data-flag]")
+      .evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute("data-first-life", "")));
+    await expect(page.locator("[data-player]:not([data-first-life])")).toHaveCount(1, { timeout: 30_000 });
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
+  await expect(level).toHaveText("Level 2");
+  await expect.poll(() => actors(page)).toEqual(level2Actors);
+  await expect(page.locator("[data-first-life]")).toHaveCount(0);
+  // A physics body left behind by the first life is an engine error, not a DOM element.
+  expect(errors).toEqual([]);
 });

@@ -1,4 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
+import { CELL } from "../src/board";
+import { type Cell, LEVELS, parseLevel } from "../src/levels";
 
 /** Resolves after two animation frames: the game loop has run at least one frame since the last input. */
 async function nextFrames(page: Page): Promise<void> {
@@ -204,5 +206,35 @@ test.describe("touch input", () => {
     } finally {
       await cdp.detach();
     }
+  });
+});
+
+test("every wall, target, box and the keeper is drawn on its cell", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("[data-box]")).toHaveCount(1);
+  // From the second frame on, the slots follow the transforms: a missing start pose shows from there.
+  await frames(page, 5);
+
+  const drawn = await page.evaluate((cell) => {
+    const cells = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((node) => {
+        const { left, top } = node.getBoundingClientRect();
+        return [(left - window.innerWidth / 2) / cell, (top - window.innerHeight / 2) / cell];
+      });
+    return { walls: cells("[data-wall]"), targets: cells("[data-target]"), boxes: cells("[data-box]"), player: cells("[data-player]") };
+  }, CELL);
+
+  // The room is centred on the viewport, its half size rounded to a pixel.
+  const level = parseLevel(LEVELS[0] ?? []);
+  const place = ({ col, row }: Cell) => [
+    col - Math.round((level.cols * CELL) / 2) / CELL,
+    row - Math.round((level.rows * CELL) / 2) / CELL,
+  ];
+  expect(level.walls).toHaveLength(18);
+  expect(drawn).toEqual({
+    walls: level.walls.map(place),
+    targets: level.targets.map(place),
+    boxes: level.boxes.map(place),
+    player: [place(level.player)],
   });
 });
