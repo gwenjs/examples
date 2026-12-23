@@ -22,6 +22,7 @@ A level is solved when every box is on a target. The next level loads by itself.
 
 - `src/levels.ts`: the 3 levels as ASCII rows (`#` wall, `.` floor, `P` keeper, `B` box, `T` target) and the parser.
 - `src/components.ts`: `GridPos { col, row }` plus the tags `WallTag`, `TargetTag`, `BoxTag`, `PlayerTag`. The rules read and write only `GridPos`.
+- `src/board.ts`: `OnCell`, the base prefab of every actor of the board. Its `init` writes the cell in `GridPos` and the start pose with `set.at`.
 - `src/actors/`: one actor per kind of cell, drawn with CSS and inline SVG, one cell (40 px) wide. Box and keeper copy their `GridPos` to the transform each frame; `follow` puts the DOM element on the entity.
 - `src/systems/MoveSystem.ts`: input, step, push, undo, restart. It queries `[GridPos, WallTag]`, `[GridPos, BoxTag]` and `[GridPos, PlayerTag]`. `SolvedSystem.ts` runs after it and emits `puzzle:solved` once.
 - `src/hooks.ts`: `puzzle:moved`, `puzzle:undone`, `puzzle:restarted`, `puzzle:solved`. The HUD redraws on them, `plugins/sound.ts` plays a beep on them, `plugins/navigation.ts` enters the next scene by name on `puzzle:solved`, with the moves as params (`replace(name, { moves })`).
@@ -44,7 +45,7 @@ Waits are on conditions (`expect`, `expect.poll`), never on a duration. A key is
 
 The touch test dispatches `Input.dispatchTouchEvent` `touchStart`, waits on the effect, then sends `touchEnd`, the same way `hold` does for keys. `page.touchscreen.tap()` is not used: it sends start and end back to back, and an ended point is deleted before any system runs (friction 3, `input@integration/hooks:src/devices/touch.ts:136-141`). I did not run `page.touchscreen.tap()` in this game: the claim comes from the source, not from a run.
 
-Not covered by the 4 tests, still manual: the Restart button (by mouse or touch), the pointer step along the vertical axis, a blocked step, and the end screen after level 3. For the manual check, open the game on a phone or with touch emulation and tap Restart and a point above or below the keeper.
+Not covered by the tests, still manual: the Restart button (by mouse or touch), the pointer step along the vertical axis, a blocked step, and the end screen after level 3. For the manual check, open the game on a phone or with touch emulation and tap Restart and a point above or below the keeper.
 
 ## Frictions
 

@@ -1,6 +1,5 @@
 import { defineComponent, Types } from "@gwenjs/core";
 
-// Field names are distinct across components: a spawn override is one flat merge.
 export const Pos = defineComponent({ name: "RtsPos", schema: { x: Types.f32, y: Types.f32 }, defaults: { x: 0, y: 0 } });
 /** `mode` 0 = idle, 1 = walking to (tx, ty), 2 = walking there on a player order (an armed unit does not stop to shoot). */
 export const Move = defineComponent({

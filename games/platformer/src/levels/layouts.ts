@@ -8,7 +8,7 @@ import { level1, level2, level3, type LevelDef } from "./data";
 
 /**
  * Places every block, platform, coin and the flag of a level. `at` is in pixels, props in metres.
- * Every handle is returned: the scene despawns them one by one (see `use-level.ts`).
+ * Every handle is returned, as the `refs` of the layout.
  */
 function layoutOf(level: LevelDef) {
   return defineLayout(() => {

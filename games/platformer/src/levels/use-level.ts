@@ -1,6 +1,6 @@
 import { useHook } from "@gwenjs/core";
 import { useActor, useLayout, type LayoutDefinition, type PlaceHandle } from "@gwenjs/core/actor";
-import { onEnter, onExit } from "@gwenjs/core/scene";
+import { onEnter } from "@gwenjs/core/scene";
 import { Block } from "../actors/Block";
 import { Coin } from "../actors/Coin";
 import { Flag } from "../actors/Flag";
@@ -9,7 +9,7 @@ import { Mover } from "../actors/Mover";
 import { Player } from "../actors/Player";
 import type { LevelDef } from "./data";
 
-/** The body of every level scene: build the level on enter, tear it down on exit, restart on a fall. */
+/** The body of every level scene: build the level on enter, restart on a fall. Leaving the scene despawns it all. */
 export function useLevel(level: LevelDef, layoutDef: LayoutDefinition<Record<string, PlaceHandle<unknown>>>): void {
   const layout = useLayout(layoutDef, { lazy: true });
   const player = useActor(Player);
@@ -33,9 +33,6 @@ export function useLevel(level: LevelDef, layoutDef: LayoutDefinition<Record<str
     active = false;
     player.despawnAll();
     hud.despawnAll();
-    // `layout.dispose()` alone destroys the entities in bulk, without the `entity:destroy` hook: the
-    // physics bodies would stay in the world (see README, Frictions). Despawn each placed actor first.
-    for (const placed of Object.values(layout.refs)) placed.despawn();
     await layout.dispose();
   }
 
@@ -43,9 +40,6 @@ export function useLevel(level: LevelDef, layoutDef: LayoutDefinition<Record<str
     // The coins of the previous level come with the navigation params.
     startCoins = Number(params?.coins ?? 0);
     await build();
-  });
-  onExit(async () => {
-    await tearDown();
   });
   // A fall restarts the level, with the coins it started with.
   useHook("level:fell", async () => {

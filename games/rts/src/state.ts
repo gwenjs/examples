@@ -18,7 +18,7 @@ const STATS = {
   fighter: { kind: 1, hp: 60, max: 60, speed: 110, cap: 0, dmg: 7, range: 130, rate: 0.8 },
 };
 
-/** The spawn overrides of one unit (flat merge over the prefab defaults). */
+/** The spawn props of one unit: the `init` of `UnitPrefab` writes them in the components. */
 export const unitProps = (kind: UnitKind, side: 0 | 1, x: number, y: number, to?: { x: number; y: number }) => ({
   ...STATS[kind],
   side,

@@ -1,5 +1,5 @@
 import { useActor } from "@gwenjs/core/actor";
-import { defineScene, onEnter, onExit, useSystem } from "@gwenjs/core/scene";
+import { defineScene, onEnter, useSystem } from "@gwenjs/core/scene";
 import { BaseActor } from "../actors/Base";
 import { HudActor } from "../actors/Hud";
 import { PropActor } from "../actors/Prop";
@@ -47,15 +47,9 @@ export const GameScene = defineScene("Game", () => {
       props.spawn({ layer: "ground", ...decorAt(i), html: '<div class="rts-dune"></div>' });
     }
     props.spawn({ layer: "ground", x: FIELD.x, y: FIELD.y, html: '<div class="rts-field" data-rts-field></div>' });
-    bases.spawn({ x: PLAYER_BASE.x, y: PLAYER_BASE.y, side: 0, hp: 500, max: 500, kind: 2 });
-    bases.spawn({ x: ENEMY_BASE.x, y: ENEMY_BASE.y, side: 1, hp: 400, max: 400, kind: 2 });
+    bases.spawn({ x: PLAYER_BASE.x, y: PLAYER_BASE.y, side: 0, hp: 500, max: 500 });
+    bases.spawn({ x: ENEMY_BASE.x, y: ENEMY_BASE.y, side: 1, hp: 400, max: 400 });
     for (let i = 0; i < 3; i += 1) units.spawn(unitProps("harvester", 0, 150 + i * 50, 480));
     for (let i = 0; i < 2; i += 1) units.spawn(unitProps("fighter", 0, 420 + i * 50, 560));
-  });
-  onExit(() => {
-    units.despawnAll();
-    bases.despawnAll();
-    props.despawnAll();
-    hud.despawnAll();
   });
 });
