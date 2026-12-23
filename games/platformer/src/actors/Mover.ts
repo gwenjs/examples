@@ -18,7 +18,7 @@ export function platformVelocity(entity: EntityId): { x: number; y: number } {
 export const Mover = defineActor(definePrefab([]), (props: MoverDef) => {
   const id = useEntityId();
   const physics = usePhysics2D();
-  const body = useKinematicBody({ initialPosition: { x: props.x, y: props.y }, fixedRotation: true });
+  const body = useKinematicBody({ fixedRotation: true });
   // A kinematic body has no shape: add the box by hand.
   physics.addBoxCollider(id, props.w / 2, props.h / 2, { layer: "ground" });
   const html = useHTML("world", String(id));

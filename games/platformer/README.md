@@ -14,7 +14,7 @@ A small 2D platformer: a lantern-headed walker runs and jumps over three short l
 - `src/levels/data.ts`: the three levels as plain data. `src/levels/layouts.ts`: one `defineLayout` per level, which places blocks, moving platforms, coins and the flag with `placeActor`.
 - `src/levels/use-level.ts`: the body of every level scene. `onEnter` awaits the layout, then spawns the HUD and the player. Leaving the scene despawns everything it spawned: there is no `onExit`. A `level:fell` hook restarts the level with the coins it started with.
 - `src/plugins/navigation.ts`: scenes emit `level:complete` (with the coins) and `game:again`; the plugin maps the current scene to the next one with a `next` table and calls `replace(name, { coins })`. The level reads the coins in `onEnter((params) => ...)`.
-- `src/actors/`: `Player` (dynamic body, camera target), `Block` (fixed collider), `Mover` (kinematic platform, ping-pong), `Coin`, `Flag`, `Hud`, `Banner`.
+- `src/actors/`: `Player` (dynamic body, camera target), `Block` (fixed collider), `Mover` (kinematic platform, ping-pong; placed in metres, because its body starts at the pose of its transform), `Coin`, `Flag`, `Hud`, `Banner`.
 - Coins and the flag use a box overlap test against the player. I did not try physics sensors.
 
 ## Frictions

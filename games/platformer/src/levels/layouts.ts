@@ -17,7 +17,7 @@ function layoutOf(level: LevelDef) {
       placed[`p${Object.keys(placed).length}`] = handle;
     };
     for (const block of level.blocks) add(placeActor(Block, { at: [block.x * PX, block.y * PX], props: block }));
-    for (const mover of level.movers) add(placeActor(Mover, { at: [mover.x * PX, mover.y * PX], props: mover }));
+    for (const mover of level.movers) add(placeActor(Mover, { at: [mover.x, mover.y], props: mover }));
     for (const coin of level.coins) add(placeActor(Coin, { at: [coin.x * PX, coin.y * PX], props: coin }));
     add(placeActor(Flag, { at: [level.flag.x * PX, level.flag.y * PX], props: level.flag }));
     return placed;
