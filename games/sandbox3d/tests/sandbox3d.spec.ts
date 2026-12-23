@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Object3D, Scene } from "@gwenjs/renderer-three/three";
+import { aim } from "../src/aim";
+import { wallCells } from "../src/wall";
 
 // Headless WebGL (SwiftShader) is slow on CI: every wait is generous, and it is a condition, never a sleep.
 const SLOW = 90_000;
@@ -15,6 +17,19 @@ interface Position {
 interface Shaped extends Object3D {
   geometry: { type: string; parameters?: { width?: number; radius?: number } };
 }
+type DrawnKind = "ball" | "block" | "fragment";
+/** World pose of one mesh: `q` is its quaternion. */
+interface Pose extends Position {
+  q: { x: number; y: number; z: number; w: number };
+}
+/** What the pose recorder has seen of one mesh: its first and last drawn poses. */
+interface Track {
+  kind: DrawnKind;
+  first: Pose;
+  last: Pose;
+  /** False once the mesh has left the scene. */
+  live: boolean;
+}
 /** The ball positions the in-page recorder has seen, one per animation frame. */
 interface Trace {
   positions: Position[];
@@ -29,6 +44,8 @@ declare global {
     /** World positions of the meshes of `kind` in the drawn scene. */
     drawn?: (kind: Kind) => Position[];
     ballTrace?: Trace;
+    /** One track per mesh, in drawing order, kept after the mesh is gone. */
+    tracks?: Track[];
   }
 }
 
@@ -183,3 +200,111 @@ function settled(trace: Position[]): boolean {
   if (landing < 0) return false;
   return flight.length - landing >= 240 || (flight.at(-1)?.y ?? 0) < -1;
 }
+
+/**
+ * Records the first and last drawn poses of every ball, block and fragment, read on each animation frame from before the
+ * first one: a mesh cannot start somewhere and move before it is seen. Call it after `observeScene`; it ends with the page.
+ */
+async function trackPoses(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const byMesh = new Map<Object3D, Track>();
+    window.tracks = [];
+    const isShaped = (object: Object3D): object is Shaped => "geometry" in object;
+    const kindOf = ({ type, parameters }: Shaped["geometry"]): DrawnKind | undefined => {
+      if (type === "BoxGeometry" && parameters?.width === 1) return "block";
+      if (type === "SphereGeometry" && parameters?.radius === 0.45) return "ball";
+      // The only geometry built by hand in the game is the one of the shards.
+      return type === "BufferGeometry" ? "fragment" : undefined;
+    };
+    const sample = (): void => {
+      requestAnimationFrame(sample);
+      for (const track of byMesh.values()) track.live = false;
+      window.scene?.traverse((object) => {
+        const kind = isShaped(object) ? kindOf(object.geometry) : undefined;
+        if (!kind) return;
+        object.updateWorldMatrix(true, false);
+        const e = object.matrixWorld.elements;
+        // A mesh the renderer has not posed yet is exactly at the origin.
+        if (e[12] === 0 && e[13] === 0 && e[14] === 0) return;
+        const { x, y, z, w } = object.getWorldQuaternion(object.quaternion.clone());
+        const pose = { x: e[12], y: e[13], z: e[14], q: { x, y, z, w } };
+        const track = byMesh.get(object);
+        if (track) {
+          track.last = pose;
+          track.live = true;
+          return;
+        }
+        const added: Track = { kind, first: pose, last: pose, live: true };
+        byMesh.set(object, added);
+        window.tracks?.push(added);
+      });
+    };
+    requestAnimationFrame(sample);
+  });
+}
+
+async function tracksOf(page: Page, kind: DrawnKind): Promise<Track[]> {
+  return (await page.evaluate(() => window.tracks ?? [])).filter((track) => track.kind === kind);
+}
+
+function distance(a: Position, b: Position): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+test("every block of the wall starts at its cell", async ({ page }) => {
+  await observeScene(page);
+  await trackPoses(page);
+  await open(page);
+  const cells = wallCells();
+  await expect.poll(async () => (await tracksOf(page, "block")).length, { timeout: SLOW }).toBe(cells.length);
+
+  const starts = (await tracksOf(page, "block")).map((block) => block.first);
+  // 5 cm: the first frame has already let the block fall for one step.
+  const empty = cells.filter((cell) => !starts.some((start) => distance(start, cell) < 0.05));
+  expect(empty).toEqual([]);
+});
+
+test("a thrown ball starts in front of the camera, on the clicked ray", async ({ page }) => {
+  await observeScene(page);
+  await trackPoses(page);
+  await open(page);
+  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeGreaterThan(0);
+  const size = page.viewportSize();
+  if (!size) throw new Error("the page has no viewport");
+  const click = { x: size.width / 4, y: size.height / 4 };
+  const { origin, velocity } = aim((click.x / size.width) * 2 - 1, 1 - (click.y / size.height) * 2, size.width / size.height, 0);
+
+  await page.mouse.click(click.x, click.y);
+  await expect.poll(async () => (await tracksOf(page, "ball")).length, { timeout: SLOW }).toBe(1);
+
+  const [ball] = await tracksOf(page, "ball");
+  if (!ball) throw new Error("the ball was never drawn");
+  // Exact: a ball is spawned after the physics step of its frame, so it is first drawn before it has moved.
+  expect(distance(ball.first, origin)).toBeLessThan(0.01);
+});
+
+test("the fragments start at the place of the broken block, turned by the hit", async ({ page }) => {
+  await observeScene(page);
+  await trackPoses(page);
+  await open(page);
+  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeGreaterThan(0);
+  const size = page.viewportSize();
+  if (!size) throw new Error("the page has no viewport");
+
+  // The top-right block, 4 m away from the origin. Off its centre, so that the hit turns it.
+  await page.mouse.click(size.width / 2 + 130, size.height / 2 - 90);
+  await expect.poll(async () => (await tracksOf(page, "fragment")).length, { timeout: SLOW }).toBeGreaterThan(0);
+
+  // One read: the blocks and the fragments of the same frame.
+  const tracks = await page.evaluate(() => window.tracks ?? []);
+  const broken = tracks.filter((track) => track.kind === "block" && !track.live).map((block) => block.last);
+  const starts = tracks.filter((track) => track.kind === "fragment").map((fragment) => fragment.first);
+  // The hit moves the block for one step before it breaks, and that step is never drawn.
+  const strays = starts.filter((start) => !broken.some((block) => distance(start, block) < 2));
+  expect(strays).toEqual([]);
+  // Every piece of a block starts in the pose of that block.
+  expect(new Set(starts.map((start) => JSON.stringify(start))).size).toBe(broken.length);
+  // Measured: 0.13 for this hit. A piece that starts with no rotation has 0.
+  const unturned = starts.filter((start) => Math.hypot(start.q.x, start.q.y, start.q.z) < 0.01);
+  expect(unturned).toEqual([]);
+});
