@@ -38,8 +38,11 @@ export const Player = defineActor(PlayerPrefab, () => {
   const html = useHTML("world", String(id));
   // A dynamic body is always created at (0, 0): the level is laid out around the player's start.
   const body = useDynamicBody({ fixedRotation: true, layer: "player", mask: ["ground"] });
-  // One metre by one metre. It takes the layer and the mask of the body.
-  useBoxCollider({ w: 1, h: 1 });
+  // One metre by one metre, with the two lower corners rounded by a ball. A square corner can catch on the side of a platform
+  // whose top is level with the ground: the player stopped there and fell, or not, by where it came (README, Frictions 12).
+  // The box takes the layer and the mask of the body, a ball needs them. Not `useSphereCollider`: it makes its own fixed body.
+  useBoxCollider({ w: 1, h: 0.9, offsetY: -0.05 });
+  for (const offsetX of [-0.4, 0.4]) physics.addBallCollider(id, 0.1, { offsetX, offsetY: 0.4, layer: "player", mask: ["ground"] });
   // The first level spawns the player before `engine:init` declared the viewport "main": do it here.
   const viewports = useViewportManager();
   if (!viewports.get("main")) viewports.set("main", { x: 0, y: 0, width: 1, height: 1 });
