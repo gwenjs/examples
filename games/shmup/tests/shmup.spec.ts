@@ -211,16 +211,17 @@ const SHIP_SPEED = 320;
 /**
  * The bot: it sees what a player sees and returns the direction to hold. It lines the ship up under a target
  * (the newest shooter, so that it dies before it fires; the lowest of the others), but it picks the place to stand
- * among the places where no bullet will hit the ship on the way or once there. A bullet is followed from one look to the
- * next, to know where it is going.
+ * among the places where no bullet will hit the ship on the way or once there. The way of a bullet is read over the last
+ * 0.1 s: between two frames it may not move at all (a frame of 16 ms, a step of the game of 16.7 ms).
  */
 function createPilot(fieldWidth: number) {
-  let previous: { at: number; shots: Spot[] } = { at: 0, shots: [] };
+  const past: { at: number; shots: Spot[] }[] = [];
 
   return (view: View, at: number): Direction => {
     const { ship } = view;
-    const before = previous;
-    previous = { at, shots: view.shots };
+    past.push({ at, shots: view.shots });
+    if (past.length > 7) past.shift();
+    const before = past[0] ?? { at, shots: [] };
     if (ship === null) return 0;
 
     // Where each bullet will cross the height of the ship, and in how many seconds.
@@ -263,39 +264,66 @@ function createPilot(fieldWidth: number) {
   };
 }
 
-test("the boss can be beaten: the game over scene shows the result won", async ({ page }) => {
-  // Three waves and the boss, played by a bot in real time: about a minute.
-  test.setTimeout(240_000);
-  await startGame(page);
+/** One frame of the game, in milliseconds. */
+const FRAME = 16;
 
-  const pilot = createPilot(800);
-  let held: Direction = 0;
-  const hold = async (next: Direction) => {
-    if (next === held) return;
-    if (held === -1) await page.keyboard.up("ArrowLeft");
-    if (held === 1) await page.keyboard.up("ArrowRight");
-    if (next === -1) await page.keyboard.down("ArrowLeft");
-    if (next === 1) await page.keyboard.down("ArrowRight");
-    held = next;
-  };
-
-  await page.keyboard.down("Space");
-  try {
-    await expect
+/**
+ * Opens the game with a clock that only the test moves, and starts a run. From here on, one `page.clock.runFor(FRAME)` is one
+ * frame of the game: the bot sees every frame, on a slow machine too. In real time, a bot that looks late steers from an old
+ * picture and loses the run.
+ */
+async function startGameByFrame(page: Page) {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
+  await page.goto("/");
+  const shown = (scene: string) =>
+    expect
       .poll(
         async () => {
-          const view = await page.evaluate(look);
-          await hold(pilot(view, Date.now()));
-          return view.result;
+          await page.clock.runFor(FRAME);
+          return page.locator(`[data-scene=${scene}]`).isVisible();
         },
-        { timeout: 200_000, intervals: [20] },
+        { intervals: [10] },
       )
-      .not.toBeNull();
+      .toBe(true);
+  await shown("title");
+  await page.keyboard.down("Enter");
+  await shown("game");
+  await page.keyboard.up("Enter");
+}
+
+/** The bot plays the run to its end, one look and one decision per frame. Returns the result the game over scene shows. */
+async function playTheRun(page: Page): Promise<string> {
+  // The three waves and the boss take about a minute of game time.
+  const FRAMES = 200_000 / FRAME;
+  const pilot = createPilot(WIDTH);
+  let held: Direction = 0;
+  await page.keyboard.down("Space");
+  try {
+    for (let frame = 0; frame < FRAMES; frame += 1) {
+      const view = await page.evaluate(look);
+      if (view.result !== null) return view.result;
+      const next = pilot(view, frame * FRAME);
+      if (next !== held) {
+        if (held !== 0) await page.keyboard.up(held < 0 ? "ArrowLeft" : "ArrowRight");
+        if (next !== 0) await page.keyboard.down(next < 0 ? "ArrowLeft" : "ArrowRight");
+        held = next;
+      }
+      await page.clock.runFor(FRAME);
+    }
   } finally {
     await page.keyboard.up("Space");
     await page.keyboard.up("ArrowLeft");
     await page.keyboard.up("ArrowRight");
   }
+  throw new Error(`the run has no end after ${FRAMES} frames`);
+}
+
+test("the boss can be beaten: the game over scene shows the result won", async ({ page }) => {
+  // Three waves and the boss, played by a bot frame by frame.
+  test.setTimeout(240_000);
+  await startGameByFrame(page);
+  expect(await playTheRun(page)).toBe("won");
   await expect(page.locator("[data-gameover-result=won]")).toBeVisible();
 });
 
@@ -433,35 +461,11 @@ test("the ship shoots down the whole first wave, the reused enemies too", async 
 });
 
 test("a reused enemy bullet shows under the enemy that fires it, and the end of the run leaves nothing behind", async ({ page }) => {
-  // The boss fires enough to reuse the slots: the bot plays the whole run, about a minute. Won or lost, it does not matter here.
+  // The boss fires enough to reuse the slots: the bot plays the whole run. Won or lost, it does not matter here.
   test.setTimeout(240_000);
-  await startGame(page);
+  await startGameByFrame(page);
   await recordBirths(page, "[data-enemy-bullet]", "[data-enemy=shooter],[data-boss]");
-
-  const pilot = createPilot(WIDTH);
-  let held: Direction = 0;
-  await page.keyboard.down("Space");
-  try {
-    await expect
-      .poll(
-        async () => {
-          const view = await page.evaluate(look);
-          const next = pilot(view, Date.now());
-          if (next !== held) {
-            if (held !== 0) await page.keyboard.up(held < 0 ? "ArrowLeft" : "ArrowRight");
-            if (next !== 0) await page.keyboard.down(next < 0 ? "ArrowLeft" : "ArrowRight");
-            held = next;
-          }
-          return view.result;
-        },
-        { timeout: 200_000, intervals: [20] },
-      )
-      .not.toBeNull();
-  } finally {
-    await page.keyboard.up("Space");
-    await page.keyboard.up("ArrowLeft");
-    await page.keyboard.up("ArrowRight");
-  }
+  await playTheRun(page);
 
   const again = await reused(page);
   expect(again.length).toBeGreaterThan(0);
