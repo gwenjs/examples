@@ -37,3 +37,18 @@ test("leaving the game and entering it again keeps no actor of the first entry",
   expect(second.bases).toHaveLength(2);
   expect(second.bases.filter((id) => first.bases.includes(id))).toEqual([]);
 });
+
+test("entering the game again starts with the first credits, with no reset by hand", async ({ page }) => {
+  await page.goto("http://localhost:4179/");
+  const credits = page.locator("[data-rts-credits]");
+  await expect(credits).toHaveText("100");
+
+  // A harvester costs 50: the credits of this entry are no longer the first ones.
+  await page.locator('[data-rts-build="harvester"]').click();
+  await expect(credits).toHaveText("50");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("rts:reenter")));
+
+  await expect(credits).toHaveText("100");
+  await expect(page.locator("[data-rts-unit]")).toHaveCount(5);
+});
