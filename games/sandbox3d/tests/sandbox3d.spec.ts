@@ -101,6 +101,31 @@ async function observeScene(page: Page): Promise<void> {
   });
 }
 
+/** One frame of the game, in milliseconds: one step of the physics at most (1/60 s). */
+const FRAME = 16;
+
+/**
+ * Gives the page a clock that only the test moves. Call it before `goto`. In real time a slow machine draws one frame for
+ * many steps of the physics, and what the recorder calls the first pose is then a place the mesh has already moved to.
+ */
+async function ownTheClock(page: Page): Promise<void> {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
+}
+
+/** Plays the game frame by frame until `done`: a condition that is not true yet costs one frame, never real time. */
+async function playUntil(page: Page, done: () => Promise<boolean>): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(FRAME);
+        return done();
+      },
+      { intervals: [10], timeout: SLOW },
+    )
+    .toBe(true);
+}
+
 /** A real mouse click on the middle of the page: the ball flies straight at the middle of the wall. */
 async function throwAtCentre(page: Page): Promise<void> {
   const size = page.viewportSize();
@@ -254,9 +279,10 @@ function distance(a: Position, b: Position): number {
 test("every block of the wall starts at its cell", async ({ page }) => {
   await observeScene(page);
   await trackPoses(page);
-  await open(page);
+  await ownTheClock(page);
+  await page.goto("/");
   const cells = wallCells();
-  await expect.poll(async () => (await tracksOf(page, "block")).length, { timeout: SLOW }).toBe(cells.length);
+  await playUntil(page, async () => (await tracksOf(page, "block")).length === cells.length);
 
   const starts = (await tracksOf(page, "block")).map((block) => block.first);
   // 5 cm: the first frame has already let the block fall for one step.
@@ -286,14 +312,15 @@ test("a thrown ball starts in front of the camera, on the clicked ray", async ({
 test("the fragments start at the place of the broken block, turned by the hit", async ({ page }) => {
   await observeScene(page);
   await trackPoses(page);
-  await open(page);
-  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeGreaterThan(0);
+  await ownTheClock(page);
+  await page.goto("/");
+  await playUntil(page, async () => (await tracksOf(page, "block")).length > 0);
   const size = page.viewportSize();
   if (!size) throw new Error("the page has no viewport");
 
   // The top-right block, 4 m away from the origin. Off its centre, so that the hit turns it.
   await page.mouse.click(size.width / 2 + 130, size.height / 2 - 90);
-  await expect.poll(async () => (await tracksOf(page, "fragment")).length, { timeout: SLOW }).toBeGreaterThan(0);
+  await playUntil(page, async () => (await tracksOf(page, "fragment")).length > 0);
 
   // One read: the blocks and the fragments of the same frame.
   const tracks = await page.evaluate(() => window.tracks ?? []);
