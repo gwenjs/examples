@@ -5,16 +5,17 @@ A small 2D platformer: a lantern-headed walker runs and jumps over three short l
 - Keys: Left / Right to run, Space or Up to jump (hold Space to keep hopping). Enter on the end screen plays again.
 - Packages: `@gwenjs/physics2d` (dynamic player, fixed blocks, kinematic platforms), `@gwenjs/camera2d` (follows the player), scene navigation with 3 levels and an end screen, layouts / `placeActor` (one layout per level), `onEnter` / `onExit` with `await`, `@gwenjs/renderer-html` (world layer, HUD layer), `@gwenjs/input` (keyboard).
 - Run it: `node scripts/run-game.mjs platformer` from the repo root.
-- Test: `tests/platformer.spec.ts`, four Playwright tests that play the game with the real keyboard. No test hook: they read DOM boxes and the HUD text with `expect.poll`.
+- Test: `tests/platformer.spec.ts`, seven Playwright tests that play the game with the real keyboard; `tests/source.spec.ts` reads `src/` (no empty prefab, no Map of actors). No test hook: they read DOM boxes and the HUD text with `expect.poll`.
 - Served as built: `playwright.config.ts` starts `gwen preview` on port 4175.
 
 ## Design
 
 - Units: physics runs in metres (y points down, gravity +30, `physics2d.pixelsPerMeter: 1` in `gwen.config.ts`), the DOM in pixels, 50 px per metre (`src/units.ts`). The player is 1 m wide and 1 m high.
 - `src/levels/data.ts`: the three levels as plain data. `src/levels/layouts.ts`: one `defineLayout` per level, which places blocks, moving platforms, coins and the flag with `placeActor`.
-- `src/levels/use-level.ts`: the body of every level scene. `onEnter` awaits the layout, then spawns the HUD and the player. Leaving the scene despawns everything it spawned: there is no `onExit`. A `level:fell` hook restarts the level with the coins it started with.
+- `src/levels/use-level.ts`: the body of every level scene. `onEnter` awaits the layout, then spawns the HUD and the player. Leaving the scene despawns everything it spawned: there is no `onExit`. A `level:fell` hook restarts the level with the coins it started with. The awaits sit in `onEnter` and in `withAsyncContext`: a scene store is found through the scope of the caller, and an `await` anywhere else loses it.
 - `src/plugins/navigation.ts`: scenes emit `level:complete` (with the coins) and `game:again`; the plugin maps the current scene to the next one with a `next` table and calls `replace(name, { coins })`. The level reads the coins in `onEnter((params) => ...)`.
-- `src/actors/`: `Player` (dynamic body, camera target), `Block` (fixed collider), `Mover` (kinematic platform, ping-pong; placed in metres, because its body starts at the pose of its transform), `Coin`, `Flag`, `Hud`, `Banner`.
+- `src/actors/`: `Player` (dynamic body, camera target), `Block` (fixed collider), `Mover` (kinematic platform, ping-pong; placed in metres, because its body starts at the pose of its transform; it returns its `velocity`, and `Player` finds the platform under its feet with `useActorLookup(Mover)`), `Coin` (leaves with `useSelf().release()` when taken), `Flag`, `Hud`, `Banner`. No actor has a prefab, except the player, which carries a `Camera`.
+- `src/store.ts`: the coins of the level are a scene store, `Run`. `Coin` writes it, `Hud` draws it, `Flag` reads it; a new entry of the scene starts it again.
 - Coins and the flag use a box overlap test against the player. I did not try physics sensors.
 
 ## Frictions

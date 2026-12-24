@@ -1,5 +1,5 @@
 import { emit } from "@gwenjs/core";
-import { defineActor, definePrefab, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, definePrefab, onStart, useActorLookup, useEntityId } from "@gwenjs/core/actor";
 import { onUpdate, useComponent } from "@gwenjs/core/system";
 import { Camera } from "@gwenjs/camera-core";
 import { use2DCamera } from "@gwenjs/camera2d";
@@ -9,7 +9,7 @@ import { useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { beep } from "../audio";
 import { CAMERA_Y, KILL_Y, PX } from "../units";
-import { platformVelocity } from "./Mover";
+import { Mover } from "./Mover";
 
 /** Run speed, m/s. */
 const RUN = 6;
@@ -34,6 +34,7 @@ export const Player = defineActor(PlayerPrefab, () => {
   const physics = usePhysics2D();
   const keyboard = useKeyboard();
   const camera = useComponent(Camera);
+  const movers = useActorLookup(Mover);
   const html = useHTML("world", String(id));
   // A dynamic body is always created at (0, 0): the level is laid out around the player's start.
   const body = useDynamicBody({ fixedRotation: true, layer: "player", mask: ["ground"] });
@@ -59,7 +60,7 @@ export const Player = defineActor(PlayerPrefab, () => {
     // The platform under the feet, if it moves, carries the player.
     const feet = physics.queryRect(x, y + 0.55, 0.4, 0.08, { mask: ["ground"] });
     const grounded = feet.length > 0;
-    const carried = feet.map(platformVelocity).find((v) => v.x !== 0 || v.y !== 0) ?? { x: 0, y: 0 };
+    const carried = feet.map((entity) => movers.get(entity)?.velocity()).find((v) => v && (v.x !== 0 || v.y !== 0)) ?? { x: 0, y: 0 };
 
     const run = Number(keyboard.isPressed(Keys.ArrowRight)) - Number(keyboard.isPressed(Keys.ArrowLeft));
     const jump = keyboard.isPressed(Keys.Space) || keyboard.isPressed(Keys.ArrowUp);

@@ -1,11 +1,11 @@
 import { emit } from "@gwenjs/core";
-import { defineActor, definePrefab, onStart } from "@gwenjs/core/actor";
+import { defineActor, onStart } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { Keys, useKeyboard } from "@gwenjs/input";
 import { useHTML } from "@gwenjs/renderer-html";
 
 /** The end screen: the coins of the run, and Enter to play again (sent once). */
-export const Banner = defineActor(definePrefab([]), (props: { coins: number }) => {
+export const Banner = defineActor((props: { coins: number }) => {
   const html = useHTML("hud", "banner");
   const keyboard = useKeyboard();
   let sent = false;
