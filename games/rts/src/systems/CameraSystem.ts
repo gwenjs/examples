@@ -24,8 +24,8 @@ export const CameraSystem = defineSystem(() => {
     const down = keyboard.isPressed(Keys.S) || keyboard.isPressed(Keys.ArrowDown);
     cam.x += (Number(right) - Number(left)) * (PAN_SPEED * dt) / cam.zoom;
     cam.y += (Number(down) - Number(up)) * (PAN_SPEED * dt) / cam.zoom;
-    // Wheel up (negative) zooms in.
-    if (mouse.wheel !== 0) cam.zoom *= mouse.wheel < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+    // `wheel` is the number of notches since the last frame: a slow frame holds several. Up (negative) zooms in.
+    cam.zoom *= ZOOM_STEP ** -mouse.wheel;
     cam.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, cam.zoom));
     // The visible half-size in world px; the centre stays where the whole view stays in the world.
     const halfW = window.innerWidth / 2 / cam.zoom;

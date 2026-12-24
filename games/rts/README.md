@@ -15,6 +15,7 @@ A small top-down desert real-time strategy. One base, a resource field, harveste
   - W2. `the wheel zooms the view`: `page.mouse.wheel` up makes `[data-rts-field]` wider than its 140 px, down makes it narrower, and it stays put once the wheel stops.
   - W3. `an order lands under the cursor after a pan and a zoom`: after a zoom out and a pan down, one harvester is selected, a right-click far from the screen centre sends it to the clicked point (screen to world through the camera), the first unit stopping 45 world px left of it: `(0 - 1.5) * SPREAD` with `SPREAD = 30` (`src/systems/SelectionSystem.ts:7,45`).
   - W4. `one wheel notch up scales the world by 1.15 around the view centre`: after one notch up, `[data-rts-field]` is 161 px wide (140 * 1.15) and its centre moved from (700, 300) to 1.15 times its offset from the view centre (640, 360).
+  - W8. `two wheel notches in one frame zoom twice`: two notches down sent in one task make the field 106 px wide (140 / 1.15 / 1.15).
   - W5. `the wheel stops at the maximum zoom, 2`: after 6 notches up the field is 280 px wide, and one more notch leaves it at 280 px.
   - W6. `the wheel stops at the minimum zoom, 0.5`: after 6 notches down the field is 70 px wide, and one more notch leaves it at 70 px.
   - W7. `an order lands under the cursor after a zoom in`: after one notch up, one harvester is selected and a right-click at (300, 420) sends it to within 6 px of 45 world px (drawn at the zoom scale) left of the cursor.
