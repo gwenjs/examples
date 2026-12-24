@@ -5,7 +5,7 @@ import { Camera } from "@gwenjs/camera-core";
 import { use2DCamera } from "@gwenjs/camera2d";
 import { Keys, useKeyboard } from "@gwenjs/input";
 import { useViewportManager } from "@gwenjs/renderer-core";
-import { useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
+import { useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { beep } from "../audio";
 import { CAMERA_Y, KILL_Y, PX } from "../units";
@@ -38,6 +38,8 @@ export const Player = defineActor(PlayerPrefab, () => {
   const html = useHTML("world", String(id));
   // A dynamic body is always created at (0, 0): the level is laid out around the player's start.
   const body = useDynamicBody({ fixedRotation: true, layer: "player", mask: ["ground"] });
+  // One metre by one metre. It takes the layer and the mask of the body.
+  useBoxCollider({ w: 1, h: 1 });
   // The first level spawns the player before `engine:init` declared the viewport "main": do it here.
   const viewports = useViewportManager();
   if (!viewports.get("main")) viewports.set("main", { x: 0, y: 0, width: 1, height: 1 });
