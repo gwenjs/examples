@@ -1,11 +1,13 @@
+import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate } from "@gwenjs/core/system";
-import { ENEMY_BASE, PLAYER_BASE, state } from "../state";
+import { ENEMY_BASE, Game, PLAYER_BASE } from "../state";
 
 const FIRST_WAVE = 45;
 const EVERY = 40;
 
 /** The enemy base sends a small wave of fighters at the player base: first at 45 s of game time, then every 40 s. */
 export const EnemyAISystem = defineSystem(() => {
+  const state = useStore(Game);
   let wave = 0;
   onUpdate((dt) => {
     state.time += dt;

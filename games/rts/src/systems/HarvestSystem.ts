@@ -1,7 +1,8 @@
 import { emit } from "@gwenjs/core";
+import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate, useQuery } from "@gwenjs/core/system";
 import { Carrier, Move, Pos, Team } from "../components";
-import { FIELD, PLAYER_BASE, state } from "../state";
+import { FIELD, Game, PLAYER_BASE } from "../state";
 
 const HARVEST_RATE = 40;
 const NEAR_FIELD = FIELD.r + 40;
@@ -9,6 +10,7 @@ const NEAR_BASE = 100;
 
 /** Batch: the harvest loop. job 1 walks to the field, 2 fills the load, 3 walks back and deposits it as credits. */
 export const HarvestSystem = defineSystem(() => {
+  const state = useStore(Game);
   const harvesters = useQuery([Pos, Move, Carrier, Team]);
   onUpdate((dt) => {
     for (const chunk of harvesters) {

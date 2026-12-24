@@ -3,8 +3,11 @@ import { onUpdate, useComponent } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { Hp, Kind, Pos, Team } from "../components";
 
+/** The spawn props of a base: the `init` of `BasePrefab` writes them in the components. */
+export type BaseProps = { x: number; y: number; side: number; hp: number; max: number };
+
 export const BasePrefab = definePrefab([Pos, Team, Hp, { def: Kind, defaults: { kind: 2 } }], {
-  init: (p: { x: number; y: number; side: number; hp: number; max: number }, set) => {
+  init: (p: BaseProps, set) => {
     set(Pos, { x: p.x, y: p.y });
     set(Team, { side: p.side });
     set(Hp, { hp: p.hp, max: p.max });

@@ -1,10 +1,14 @@
 import { emit, type EntityId } from "@gwenjs/core";
+import type { ActorHandle } from "@gwenjs/core/actor";
+import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate, useQuery } from "@gwenjs/core/system";
 import { Hp, Kind, Team } from "../components";
-import { state } from "../state";
+import type { BaseProps } from "../actors/Base";
+import { Game, type UnitProps } from "../state";
 
 /** Despawns what has no health left. A base that falls ends the game: the enemy one is a win, the player one a loss. */
-export const ResultSystem = defineSystem(() => {
+export const ResultSystem = defineSystem((units: ActorHandle<UnitProps, void>, bases: ActorHandle<BaseProps, void>) => {
+  const state = useStore(Game);
   const mortal = useQuery([Hp, Kind, Team]);
   const dead: { id: EntityId; kind: number; side: number }[] = [];
   onUpdate(() => {
@@ -18,15 +22,15 @@ export const ResultSystem = defineSystem(() => {
       }
     }
     for (const unit of dead) {
-      state.selection.delete(String(unit.id));
+      state.selection = state.selection.filter((id) => id !== String(unit.id));
       if (unit.kind === 2) {
-        state.despawnBase(unit.id);
+        bases.despawn(unit.id);
         if (!state.result) {
           state.result = unit.side === 1 ? "win" : "lose";
           emit(state.result === "win" ? "rts:won" : "rts:lost");
         }
       } else {
-        state.despawnUnit(unit.id);
+        units.despawn(unit.id);
       }
       emit("rts:destroyed");
     }
