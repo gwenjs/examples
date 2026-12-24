@@ -1,4 +1,4 @@
-import { defineActor, definePrefab, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
+import { defineActor, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { Keys, useKeyboard } from "@gwenjs/input";
 import { useHTML } from "@gwenjs/renderer-html";
@@ -7,7 +7,7 @@ import { useHTML } from "@gwenjs/renderer-html";
 const SPEED = 200;
 
 /** A red square, drawn as a DOM element, that the arrow keys move. */
-export const Square = defineActor(definePrefab([]), () => {
+export const Square = defineActor(() => {
   const transform = useTransform();
   const id = useEntityId();
   const html = useHTML("hud", String(id));
