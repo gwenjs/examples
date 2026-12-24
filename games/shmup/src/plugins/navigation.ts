@@ -7,7 +7,7 @@ export default definePlugin(() => ({
   name: "app:navigation",
   setup(engine) {
     useHook("nav:start", () => void engine.inject("scenes").replace("Game"));
-    useHook("nav:gameOver", () => void engine.inject("scenes").replace("GameOver"));
+    useHook("nav:gameOver", (score, result) => void engine.inject("scenes").replace("GameOver", { score, result }));
     useHook("nav:restart", () => void engine.inject("scenes").replace("Game"));
   },
 }));

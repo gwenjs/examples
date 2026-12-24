@@ -7,7 +7,6 @@ import { Ship } from "../actors/Ship";
 import { BulletPool } from "../actors/Bullet";
 import { EnemyPool } from "../actors/Enemy";
 import { EnemyBulletPool } from "../actors/EnemyBullet";
-import { resetRun } from "../state";
 import { FeedbackSystem } from "../systems/FeedbackSystem";
 import { WaveSystem } from "../systems/WaveSystem";
 
@@ -24,7 +23,6 @@ export const GameScene = defineScene("Game", () => {
   useSystem(FeedbackSystem(camera));
 
   onEnter(() => {
-    resetRun();
     camera.spawnOnce();
     hud.spawnOnce();
     ship.spawnOnce();

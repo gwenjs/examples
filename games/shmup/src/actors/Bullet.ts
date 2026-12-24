@@ -1,10 +1,12 @@
-import { defineActor, defineActorPool, onDestroy, onEnable, onRelease, onReset, onStart, useEntityId, useSelf } from "@gwenjs/core/actor";
+import { defineActor, defineActorPool, onEnable, onRelease, onReset, onStart, useActorLookup, useEntityId, useSelf } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { onContact, useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { PPM } from "../constants";
 import { CENTERED, shape } from "../dom";
-import { hostiles, otherOf, playerBullets } from "../registry";
+import { otherOf } from "../contact";
+import { Boss } from "./Boss";
+import { Enemy } from "./Enemy";
 
 /** Pixels per second, going up. */
 const SPEED = 700;
@@ -18,6 +20,7 @@ const HALF_HEIGHT = 8;
 export const Bullet = defineActor(() => {
   const id = useEntityId();
   const self = useSelf();
+  const hostiles = useActorLookup([Enemy, Boss]);
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   const body = useDynamicBody({ gravityScale: 0, fixedRotation: true });
@@ -27,7 +30,6 @@ export const Bullet = defineActor(() => {
   /** Used by the first spawn and by every reuse: a pooled actor does not run its factory again. */
   function begin(): void {
     alive = true;
-    playerBullets.set(id, bullet);
   }
 
   /** A body starts each life at rest, at the place of the bullet. Before its first step it gives that place. */
@@ -45,17 +47,12 @@ export const Bullet = defineActor(() => {
     return position.y * PPM;
   }
 
-  const bullet = {
-    get alive() {
-      return alive;
-    },
-    consume() {
-      if (!alive) return;
-      alive = false;
-      playerBullets.delete(id);
-      self.release();
-    },
-  };
+  /** It hit something or left the field: back to its pool at the end of the frame. */
+  function consume(): void {
+    if (!alive) return;
+    alive = false;
+    self.release();
+  }
 
   onStart(() => {
     html.mount(
@@ -71,21 +68,19 @@ export const Bullet = defineActor(() => {
   onEnable(launch);
   onRelease(() => {
     alive = false;
-    playerBullets.delete(id);
     html.setVisible(false);
   });
-  onDestroy(() => playerBullets.delete(id));
 
   onContact((contact) => {
     if (!alive || !contact.started) return;
     const target = hostiles.get(otherOf(id, contact));
     if (target?.alive !== true) return;
-    bullet.consume();
+    consume();
     target.damage(1);
   });
 
   onUpdate(() => {
-    if (alive && draw() < -HALF_HEIGHT * 2) bullet.consume();
+    if (alive && draw() < -HALF_HEIGHT * 2) consume();
   });
 });
 

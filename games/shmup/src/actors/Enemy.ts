@@ -1,12 +1,12 @@
-import { defineActor, defineActorPool, onDestroy, onRelease, onReset, onStart, useActorPool, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
+import { defineActor, defineActorPool, onRelease, onReset, onStart, useActorPool, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
+import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, PPM } from "../constants";
 import { CENTERED, shape } from "../dom";
 import { useKinematicBox } from "../kinematic-box";
-import { hostiles, type Hostile } from "../registry";
-import { state } from "../state";
+import { Run } from "../state";
 import { EnemyBulletPool, type EnemyBulletProps } from "./EnemyBullet";
 
 export type EnemyKind = "straight" | "zigzag" | "shooter";
@@ -35,8 +35,9 @@ const ENEMY_BULLET_SPEED = 260;
 export const Enemy = defineActor((props: EnemyProps) => {
   const id = useEntityId();
   const self = useSelf();
-  const bullets = useActorPool(EnemyBulletPool);
   const html = useHTML("world", String(id));
+  const bullets = useActorPool(EnemyBulletPool);
+  const state = useStore(Run);
   const transform = useTransform();
   const body = useKinematicBox({ halfWidth: HALF / PPM, halfHeight: HALF / PPM, layer: "enemy", mask: ["bullet", "ship"] });
   // Read one by one, never the props object itself: the wave director changes it for the next enemy.
@@ -65,32 +66,13 @@ export const Enemy = defineActor((props: EnemyProps) => {
     mountShape();
     html.syncWorldPosition(x, y);
     html.setVisible(true);
-    hostiles.set(id, hostile);
   }
 
   function retire(): void {
     if (!alive) return;
     alive = false;
-    hostiles.delete(id);
     self.release();
   }
-
-  const hostile: Hostile = {
-    get alive() {
-      return alive;
-    },
-    damage(amount) {
-      hp -= amount;
-      emit("fx:enemyHit");
-      if (hp > 0) return;
-      state.score += points;
-      retire();
-    },
-    crash() {
-      emit("fx:enemyHit");
-      retire();
-    },
-  };
 
   function mountShape(): void {
     html.mount(
@@ -105,10 +87,8 @@ export const Enemy = defineActor((props: EnemyProps) => {
   onReset(begin);
   onRelease(() => {
     alive = false;
-    hostiles.delete(id);
     html.setVisible(false);
   });
-  onDestroy(() => hostiles.delete(id));
 
   onUpdate((dt) => {
     if (!alive) return;
@@ -129,6 +109,24 @@ export const Enemy = defineActor((props: EnemyProps) => {
     html.syncWorldPosition(x, y);
     if (y > HEIGHT + HALF * 2) retire();
   });
+
+  // What the bullets and the ship reach through `useActorLookup`. `alive` goes false at once, the release counts at the end of the frame.
+  return {
+    get alive() {
+      return alive;
+    },
+    damage(amount: number) {
+      hp -= amount;
+      emit("fx:enemyHit");
+      if (hp > 0) return;
+      state.score += points;
+      retire();
+    },
+    crash() {
+      emit("fx:enemyHit");
+      retire();
+    },
+  };
 });
 
 export const EnemyPool = defineActorPool(Enemy, { size: 16 });
