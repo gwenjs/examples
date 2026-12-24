@@ -1,13 +1,11 @@
-import { defineActor, definePrefab, onDestroy, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, definePrefab } from "@gwenjs/core/actor";
 import { useConvexCollider, useDynamicBody } from "@gwenjs/physics3d";
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "@gwenjs/renderer-three/three";
 import type { Shard } from "../fracture";
-import type { SandboxState } from "../state";
 import { useBodyMesh } from "./body";
 import { ROW_COLORS } from "./Block";
 
 export interface FragmentProps {
-  state: SandboxState;
   shard: Shard;
   /** Wall row of the block it came from: gives the colour. */
   row: number;
@@ -23,7 +21,6 @@ const FragmentPrefab = definePrefab([], {
 
 /** One piece of a broken block. The body sits on the block centre, the shard keeps its block-local corners. */
 export const Fragment = defineActor(FragmentPrefab, (props: FragmentProps) => {
-  const id = useEntityId();
   useDynamicBody({
     // Same density as the block (mass 1 for 1 m3), but never a feather.
     mass: Math.max(0.05, props.shard.volume),
@@ -39,6 +36,4 @@ export const Fragment = defineActor(FragmentPrefab, (props: FragmentProps) => {
   flat.computeVertexNormals();
   geometry.dispose();
   useBodyMesh(new Mesh(flat, new MeshLambertMaterial({ color: ROW_COLORS[props.row] })));
-  onStart(() => props.state.fragmentIds.add(id));
-  onDestroy(() => props.state.fragmentIds.delete(id));
 });
