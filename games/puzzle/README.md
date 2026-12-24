@@ -23,8 +23,8 @@ A level is solved when every box is on a target. The next level loads by itself.
 - `src/levels.ts`: the 3 levels as ASCII rows (`#` wall, `.` floor, `P` keeper, `B` box, `T` target) and the parser.
 - `src/components.ts`: `GridPos { col, row }` plus the tags `WallTag`, `TargetTag`, `BoxTag`, `PlayerTag`. The rules read and write only `GridPos`.
 - `src/board.ts`: `OnCell`, the base prefab of every actor of the board. Its `init` writes the cell in `GridPos` and the start pose with `set.at`.
-- `src/actors/`: one actor per kind of cell, drawn with CSS and inline SVG, one cell (40 px) wide. Box and keeper copy their `GridPos` to the transform each frame; `follow` puts the DOM element on the entity.
-- `src/systems/MoveSystem.ts`: input, step, push, undo, restart. It queries `[GridPos, WallTag]`, `[GridPos, BoxTag]` and `[GridPos, PlayerTag]`. `SolvedSystem.ts` runs after it and emits `puzzle:solved` once.
+- `src/actors/`: one actor per kind of cell, drawn with CSS and inline SVG, one cell (40 px) wide. Box and keeper copy their `GridPos` to the transform each frame, and return that live handle so that the rules can write it; `follow` puts the DOM element on the entity. `Hud` and `Done` have no prefab.
+- `src/systems/MoveSystem.ts`: input, step, push, undo, restart. It finds a wall, a box or the keeper with `query.some`, `find` and `first`, then reaches the `GridPos` of a box or the keeper with `useActorLookup`. The level state (`src/state.ts`) is a scene store read with `useStore`: a new entry of a level starts again with no reset by hand. No shipped level is entered twice, so only the source test checks it. `SolvedSystem.ts` runs after it and emits `puzzle:solved` once.
 - `src/hooks.ts`: `puzzle:moved`, `puzzle:undone`, `puzzle:restarted`, `puzzle:solved`. The HUD redraws on them, `plugins/sound.ts` plays a beep on them, `plugins/navigation.ts` enters the next scene by name on `puzzle:solved`, with the moves as params (`replace(name, { moves })`).
 - `src/level.ts`: the scene body shared by `scenes/Level1Scene.ts`, `Level2Scene.ts`, `Level3Scene.ts` (a scene name must be a literal, so one file per level).
 

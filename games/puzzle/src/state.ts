@@ -1,3 +1,5 @@
+import { defineStore } from "@gwenjs/core/store";
+
 /** One effective step, kept so that undo can take it back. */
 export interface Step {
   dc: number;
@@ -6,7 +8,7 @@ export interface Step {
   pushed: boolean;
 }
 
-/** What a level remembers while it runs. One per scene, handed to its systems. */
+/** What a level remembers while it runs. One per scene, read by `useStore(Level)`. */
 export interface PuzzleState {
   /** 1-based level number, shown by the HUD. */
   level: number;
@@ -16,12 +18,9 @@ export interface PuzzleState {
   solved: boolean;
 }
 
-export function createState(level: number): PuzzleState {
-  return { level, moves: 0, history: [], solved: false };
-}
-
-export function resetState(state: PuzzleState): void {
-  state.moves = 0;
-  state.history.length = 0;
-  state.solved = false;
-}
+/** The state of the running level. A new entry of the scene starts again from these values. */
+export const Level = defineStore(
+  "puzzle:level",
+  (): PuzzleState => ({ level: 1, moves: 0, history: [], solved: false }),
+  { scope: "scene" },
+);

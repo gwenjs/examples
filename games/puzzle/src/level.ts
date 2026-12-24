@@ -1,5 +1,6 @@
 import { useActor } from "@gwenjs/core/actor";
 import { onEnter, useSystem } from "@gwenjs/core/scene";
+import { useStore } from "@gwenjs/core/store";
 import { Box } from "./actors/Box";
 import { Hud } from "./actors/Hud";
 import { Player } from "./actors/Player";
@@ -7,24 +8,24 @@ import { Target } from "./actors/Target";
 import { Wall } from "./actors/Wall";
 import { CELL } from "./board";
 import { LEVELS, parseLevel } from "./levels";
-import { createState, resetState } from "./state";
+import { Level } from "./state";
 import { MoveSystem } from "./systems/MoveSystem";
 import { SolvedSystem } from "./systems/SolvedSystem";
 
 /** The body shared by the level scenes. `index` is 0-based. */
 export function useLevel(index: number): void {
   const level = parseLevel(LEVELS[index] ?? []);
-  const state = createState(index + 1);
+  const state = useStore(Level);
+  state.level = index + 1;
   const walls = useActor(Wall);
   const targets = useActor(Target);
   const boxes = useActor(Box);
   const player = useActor(Player);
   const hud = useActor(Hud);
-  useSystem(MoveSystem(state));
-  useSystem(SolvedSystem(state));
+  useSystem(MoveSystem());
+  useSystem(SolvedSystem());
 
   onEnter(() => {
-    resetState(state);
     // Without a camera the world layer puts world (0, 0) at the centre of the viewport: centre the room on it.
     const ox = -Math.round((level.cols * CELL) / 2);
     const oy = -Math.round((level.rows * CELL) / 2);

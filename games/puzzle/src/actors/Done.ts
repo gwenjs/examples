@@ -1,8 +1,8 @@
-import { defineActor, definePrefab, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, onStart, useEntityId } from "@gwenjs/core/actor";
 import { useHTML } from "@gwenjs/renderer-html";
 
 /** The end screen: all levels solved. */
-export const Done = defineActor(definePrefab([]), (props: { moves: number }) => {
+export const Done = defineActor((props: { moves: number }) => {
   const id = useEntityId();
   const html = useHTML("hud", String(id));
   onStart(() => {
