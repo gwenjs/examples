@@ -1,4 +1,4 @@
-import { defineActor, definePrefab, onStart } from "@gwenjs/core/actor";
+import { defineActor, onStart } from "@gwenjs/core/actor";
 import { useHTML } from "@gwenjs/renderer-html";
 import { shape } from "../dom";
 
@@ -11,7 +11,7 @@ function line(css: string, text: string): HTMLElement {
 }
 
 /** The title screen. */
-export const TitleView = defineActor(definePrefab([]), () => {
+export const TitleView = defineActor(() => {
   const html = useHTML("hud", "title");
   onStart(() => {
     html.mount(

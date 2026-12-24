@@ -1,5 +1,4 @@
-import { defineActor, definePrefab, onDestroy, onStart, useEntityId } from "@gwenjs/core/actor";
-import type { ActorPool } from "@gwenjs/core/actor";
+import { defineActor, onDestroy, onStart, useActorPool, useEntityId } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
 import { onUpdate } from "@gwenjs/core/system";
 import { usePlayer } from "@gwenjs/input";
@@ -10,11 +9,7 @@ import { CENTERED, shape } from "../dom";
 import { actions } from "../input";
 import { hostiles, otherOf } from "../registry";
 import { state } from "../state";
-import type { BulletProps } from "./Bullet";
-
-export interface ShipProps {
-  bullets: ActorPool<BulletProps, void>;
-}
+import { BulletPool } from "./Bullet";
 
 /** Pixels per second. */
 const SPEED = 320;
@@ -29,15 +24,15 @@ const FIRE_EVERY = 0.16;
  * The player's ship. Dynamic body without gravity, driven with a velocity, and a sensor collider:
  * physics2d reports a contact when an enemy or an enemy bullet overlaps it.
  */
-export const Ship = defineActor(definePrefab([]), (props: ShipProps) => {
+export const Ship = defineActor(() => {
   const id = useEntityId();
+  const bullets = useActorPool(BulletPool);
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   // Not `useAction`: the state it returns at setup time is a snapshot that never changes, see README (Frictions).
   const player = usePlayer(0);
   let sinceShot = FIRE_EVERY;
-  // One props object and one place for every shot: `acquire()` reads them during the call.
-  const shot: BulletProps = { pool: props.bullets };
+  // One place for every shot: `acquire()` reads it during the call.
   const nose: [number, number] = [0, 0];
   const shotPlace = { at: nose };
   let element: HTMLElement | undefined;
@@ -93,7 +88,7 @@ export const Ship = defineActor(definePrefab([]), (props: ShipProps) => {
       sinceShot = 0;
       nose[0] = position.x;
       nose[1] = position.y - HALF_HEIGHT / PPM;
-      props.bullets.acquire(shot, shotPlace);
+      bullets.acquire(shotPlace);
       emit("fx:shoot");
     }
   });

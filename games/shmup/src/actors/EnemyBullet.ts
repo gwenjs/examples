@@ -1,5 +1,4 @@
-import { defineActor, definePrefab, onDestroy, onRelease, onReset, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
-import type { ActorPool } from "@gwenjs/core/actor";
+import { defineActor, defineActorPool, onDestroy, onRelease, onReset, onStart, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, PPM, WIDTH } from "../constants";
@@ -12,26 +11,26 @@ export interface EnemyBulletProps {
   /** Pixels per second. */
   vx: number;
   vy: number;
-  pool: ActorPool<EnemyBulletProps, void>;
 }
 
 const RADIUS = 6;
 
 /** A shot of an enemy or of the boss, taken from a pool. Kinematic body, moved by hand. */
-export const EnemyBullet = defineActor(definePrefab([]), (props: EnemyBulletProps) => {
+export const EnemyBullet = defineActor((props: EnemyBulletProps) => {
   const id = useEntityId();
+  const self = useSelf();
   const html = useHTML("world", String(id));
   const transform = useTransform();
   const body = useKinematicBox({ halfWidth: RADIUS / PPM, halfHeight: RADIUS / PPM, layer: "enemyBullet", mask: ["ship"] });
   // Read one by one, never the props object itself: the shooter changes it for its next shot.
-  let { vx, vy, pool } = props;
+  let { vx, vy } = props;
   let alive = false;
   let x = 0;
   let y = 0;
 
   /** The start of a life. The transform already holds the place of the `acquire()`. */
   function begin(next: EnemyBulletProps): void {
-    ({ vx, vy, pool } = next);
+    ({ vx, vy } = next);
     alive = true;
     x = transform.world.x * PPM;
     y = transform.world.y * PPM;
@@ -44,7 +43,7 @@ export const EnemyBullet = defineActor(definePrefab([]), (props: EnemyBulletProp
     if (!alive) return;
     alive = false;
     hostiles.delete(id);
-    pool.release(id);
+    self.release();
   }
 
   const hostile: Hostile = {
@@ -82,3 +81,6 @@ export const EnemyBullet = defineActor(definePrefab([]), (props: EnemyBulletProp
     if (y > HEIGHT + 20 || y < -20 || x < -20 || x > WIDTH + 20) retire();
   });
 });
+
+// Sized above the peak of a normal run (the pool throws when it is full).
+export const EnemyBulletPool = defineActorPool(EnemyBullet, { size: 48 });

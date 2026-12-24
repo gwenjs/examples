@@ -1,5 +1,4 @@
-import { defineActor, definePrefab, onDestroy, onRelease, onReset, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
-import type { ActorPool } from "@gwenjs/core/actor";
+import { defineActor, defineActorPool, onDestroy, onRelease, onReset, onStart, useActorPool, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
@@ -8,7 +7,7 @@ import { CENTERED, shape } from "../dom";
 import { useKinematicBox } from "../kinematic-box";
 import { hostiles, type Hostile } from "../registry";
 import { state } from "../state";
-import type { EnemyBulletProps } from "./EnemyBullet";
+import { EnemyBulletPool, type EnemyBulletProps } from "./EnemyBullet";
 
 export type EnemyKind = "straight" | "zigzag" | "shooter";
 
@@ -19,8 +18,6 @@ export interface EnemyProps {
   points: number;
   /** Pixels per second, going down. */
   speed: number;
-  pool: ActorPool<EnemyProps, void>;
-  bullets: ActorPool<EnemyBulletProps, void>;
 }
 
 const HALF = 16;
@@ -35,13 +32,15 @@ const ENEMY_BULLET_SPEED = 260;
  * An enemy, taken from a pool. Kinematic body (moved by hand, no force) with a solid collider:
  * the ship's sensor and the ship's bullets overlap it. It dies at once on a crash, after `hp` hits otherwise.
  */
-export const Enemy = defineActor(definePrefab([]), (props: EnemyProps) => {
+export const Enemy = defineActor((props: EnemyProps) => {
   const id = useEntityId();
+  const self = useSelf();
+  const bullets = useActorPool(EnemyBulletPool);
   const html = useHTML("world", String(id));
   const transform = useTransform();
   const body = useKinematicBox({ halfWidth: HALF / PPM, halfHeight: HALF / PPM, layer: "enemy", mask: ["bullet", "ship"] });
   // Read one by one, never the props object itself: the wave director changes it for the next enemy.
-  let { kind, points, speed, pool, bullets } = props;
+  let { kind, points, speed } = props;
   let alive = false;
   let hp = 0;
   let age = 0;
@@ -50,14 +49,13 @@ export const Enemy = defineActor(definePrefab([]), (props: EnemyProps) => {
   let column = 0;
   let x = 0;
   let y = 0;
-  const shot: EnemyBulletProps = { vx: 0, vy: ENEMY_BULLET_SPEED, pool: bullets };
+  const shot: EnemyBulletProps = { vx: 0, vy: ENEMY_BULLET_SPEED };
   const muzzle: [number, number] = [0, 0];
   const shotPlace = { at: muzzle };
 
   /** The start of a life. The transform already holds the place of the `acquire()`. */
   function begin(next: EnemyProps): void {
-    ({ kind, hp, points, speed, pool, bullets } = next);
-    shot.pool = bullets;
+    ({ kind, hp, points, speed } = next);
     alive = true;
     age = 0;
     sinceShot = 0;
@@ -74,7 +72,7 @@ export const Enemy = defineActor(definePrefab([]), (props: EnemyProps) => {
     if (!alive) return;
     alive = false;
     hostiles.delete(id);
-    pool.release(id);
+    self.release();
   }
 
   const hostile: Hostile = {
@@ -132,3 +130,5 @@ export const Enemy = defineActor(definePrefab([]), (props: EnemyProps) => {
     if (y > HEIGHT + HALF * 2) retire();
   });
 });
+
+export const EnemyPool = defineActorPool(Enemy, { size: 16 });

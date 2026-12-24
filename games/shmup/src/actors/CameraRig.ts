@@ -1,4 +1,4 @@
-import { defineActor, definePrefab } from "@gwenjs/core/actor";
+import { defineActor } from "@gwenjs/core/actor";
 import { use2DCamera } from "@gwenjs/camera2d";
 import { HEIGHT, WIDTH } from "../constants";
 
@@ -8,7 +8,7 @@ export interface CameraRigApi {
 }
 
 /** The 2D camera of the game scene, centred on the play field (so that the world layer maps 1 unit to 1 pixel). */
-export const CameraRig = defineActor(definePrefab([]), (): CameraRigApi => {
+export const CameraRig = defineActor((): CameraRigApi => {
   const camera = use2DCamera({ zoom: 1, position: { x: WIDTH / 2, y: HEIGHT / 2 } });
   return { shake: (intensity) => camera.shake(intensity) };
 });

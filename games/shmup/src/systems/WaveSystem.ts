@@ -1,22 +1,20 @@
-import type { ActorPool, ActorHandle } from "@gwenjs/core/actor";
+import type { ActorHandle, ActorPool } from "@gwenjs/core/actor";
 import { defineSystem, onUpdate } from "@gwenjs/core/system";
-import type { BossProps } from "../actors/Boss";
+import { BOSS_START_Y } from "../actors/Boss";
 import { ENEMY_START_Y, type EnemyProps } from "../actors/Enemy";
-import type { EnemyBulletProps } from "../actors/EnemyBullet";
-import { PPM } from "../constants";
+import { PPM, WIDTH } from "../constants";
 import { state } from "../state";
 import { WAVE_GAP, WAVES } from "../waves";
 
 interface Deps {
   enemies: ActorPool<EnemyProps, void>;
-  enemyBullets: ActorPool<EnemyBulletProps, void>;
-  boss: ActorHandle<BossProps, void>;
+  boss: ActorHandle<void, unknown>;
 }
 
 /** The director of a run: game time, the three waves from the table, then the boss. */
-export const WaveSystem = defineSystem("WaveSystem", ({ enemies, enemyBullets, boss }: Deps) => {
+export const WaveSystem = defineSystem("WaveSystem", ({ enemies, boss }: Deps) => {
   // One props object and one place for every enemy: `acquire()` reads them during the call, and so does `Enemy`.
-  const next: EnemyProps = { kind: "straight", hp: 1, points: 0, speed: 0, pool: enemies, bullets: enemyBullets };
+  const next: EnemyProps = { kind: "straight", hp: 1, points: 0, speed: 0 };
   const at: [number, number] = [0, ENEMY_START_Y / PPM];
   const place = { at };
 
@@ -49,7 +47,7 @@ export const WaveSystem = defineSystem("WaveSystem", ({ enemies, enemyBullets, b
     state.wave += 1;
     if (state.wave > WAVES.length) {
       state.wave = WAVES.length + 1;
-      boss.spawn({ bullets: enemyBullets });
+      boss.spawn({ at: [WIDTH / 2 / PPM, BOSS_START_Y / PPM] });
     }
   });
 });

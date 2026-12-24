@@ -1,5 +1,4 @@
-import { defineActor, definePrefab, onDestroy, onStart, useEntityId } from "@gwenjs/core/actor";
-import type { ActorPool } from "@gwenjs/core/actor";
+import { defineActor, onDestroy, onStart, useActorPool, useEntityId } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
 import { onUpdate } from "@gwenjs/core/system";
 import { useKinematicBody, usePhysics2D } from "@gwenjs/physics2d";
@@ -8,11 +7,7 @@ import { PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
 import { hostiles, type Hostile } from "../registry";
 import { state } from "../state";
-import type { EnemyBulletProps } from "./EnemyBullet";
-
-export interface BossProps {
-  bullets: ActorPool<EnemyBulletProps, void>;
-}
+import { EnemyBulletPool, type EnemyBulletProps } from "./EnemyBullet";
 
 export const BOSS_HP = 40;
 const HALF_WIDTH = 60;
@@ -23,14 +18,13 @@ const BOSS_BULLET_SPEED = 240;
 /** Sideways speed of the three shots. */
 const SPREAD = [-90, 0, 90];
 const BOSS_POINTS = 1000;
-
-const BossPrefab = definePrefab([], {
-  init: (_props: BossProps, set) => set.at(WIDTH / 2 / PPM, -HALF_HEIGHT / PPM),
-});
+/** Where the boss starts, in pixels, above the play field: the wave director places it with `spawn({ at })`. */
+export const BOSS_START_Y = -HALF_HEIGHT;
 
 /** The boss: it comes down, sways from side to side and fires three shots at a time. It does not die from a crash. */
-export const Boss = defineActor(BossPrefab, (props: BossProps) => {
+export const Boss = defineActor(() => {
   const id = useEntityId();
+  const bullets = useActorPool(EnemyBulletPool);
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   const body = useKinematicBody();
@@ -40,7 +34,7 @@ export const Boss = defineActor(BossPrefab, (props: BossProps) => {
   let age = 0;
   let sinceShot = 0;
   let y = -HALF_HEIGHT;
-  const shot: EnemyBulletProps = { vx: 0, vy: BOSS_BULLET_SPEED, pool: props.bullets };
+  const shot: EnemyBulletProps = { vx: 0, vy: BOSS_BULLET_SPEED };
   const muzzle: [number, number] = [0, 0];
   const shotPlace = { at: muzzle };
   const bar = shape("position:absolute;left:0;top:0;height:6px;background:#ff5d73;width:100%");
@@ -98,7 +92,7 @@ export const Boss = defineActor(BossPrefab, (props: BossProps) => {
       muzzle[1] = (y + HALF_HEIGHT) / PPM;
       for (const vx of SPREAD) {
         shot.vx = vx;
-        props.bullets.acquire(shot, shotPlace);
+        bullets.acquire(shot, shotPlace);
       }
     }
   });
