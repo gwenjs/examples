@@ -1,4 +1,4 @@
-import type { EntityId } from "@gwenjs/core";
+import { defineStore } from "@gwenjs/core/store";
 
 /** The world is 3000 x 2000 px at zoom 1. Units are CSS px. */
 export const WORLD = { w: 3000, h: 2000 };
@@ -30,38 +30,57 @@ export const unitProps = (kind: UnitKind, side: 0 | 1, x: number, y: number, to?
 });
 export type UnitProps = ReturnType<typeof unitProps>;
 
+/** A unit that the enemy AI asks the build system to spawn. */
+interface SpawnRequest {
+  kind: UnitKind;
+  side: 0 | 1;
+  x: number;
+  y: number;
+  to?: { x: number; y: number };
+}
+
+/** A mouse event of the window. */
+interface PointerRecord {
+  type: "down" | "up";
+  button: number;
+  x: number;
+  y: number;
+}
+
+/** What a run remembers. */
+export interface GameState {
+  credits: number;
+  fieldLeft: number;
+  time: number;
+  result: "" | "win" | "lose";
+  /** Entity ids as strings: they come back from the `data-rts-id` attribute of the DOM element. */
+  selection: string[];
+  /** Mouse events from the window, in order. The input device sees no click whose down and up share a frame. */
+  pointer: { x: number; y: number; events: PointerRecord[] };
+  box: null | { x0: number; y0: number; x1: number; y1: number };
+  buildQueue: UnitKind[];
+  spawnQueue: SpawnRequest[];
+  cam: { x: number; y: number; zoom: number };
+}
+
 /**
  * Shared game state. Systems, actors and the DOM handlers of the HUD read and write it. A DOM click runs outside the
- * engine context, so it cannot `emit`: it queues here and a system consumes the queue.
+ * engine context, so it cannot `emit`: it queues here and a system consumes the queue. A new entry of the game scene
+ * starts again from these values.
  */
-export const state = {
-  credits: START_CREDITS,
-  fieldLeft: START_FIELD,
-  time: 0,
-  result: "" as "" | "win" | "lose",
-  /** Entity ids as strings: they come back from the `data-rts-id` attribute of the DOM element. */
-  selection: new Set<string>(),
-  /** Mouse events from the window, in order. The input device sees no click whose down and up share a frame. */
-  pointer: { x: 0, y: 0, events: [] as { type: "down" | "up"; button: number; x: number; y: number }[] },
-  box: null as null | { x0: number; y0: number; x1: number; y1: number },
-  buildQueue: [] as UnitKind[],
-  spawnQueue: [] as { kind: UnitKind; side: 0 | 1; x: number; y: number; to?: { x: number; y: number } }[],
-  cam: { x: VIEW.w / 2, y: VIEW.h / 2, zoom: 1 },
-  spawnUnit: (_p: UnitProps): void => undefined,
-  despawnUnit: (_id: EntityId): void => undefined,
-  despawnBase: (_id: EntityId): void => undefined,
-};
-
-/** Back to the start values; the scene calls it in `onEnter`. */
-export function resetState() {
-  state.credits = START_CREDITS;
-  state.fieldLeft = START_FIELD;
-  state.time = 0;
-  state.result = "";
-  state.selection.clear();
-  state.box = null;
-  state.pointer.events.length = 0;
-  state.buildQueue.length = 0;
-  state.spawnQueue.length = 0;
-  state.cam = { x: VIEW.w / 2, y: VIEW.h / 2, zoom: 1 };
-}
+export const Game = defineStore(
+  "rts:game",
+  (): GameState => ({
+    credits: START_CREDITS,
+    fieldLeft: START_FIELD,
+    time: 0,
+    result: "",
+    selection: [],
+    pointer: { x: 0, y: 0, events: [] },
+    box: null,
+    buildQueue: [],
+    spawnQueue: [],
+    cam: { x: VIEW.w / 2, y: VIEW.h / 2, zoom: 1 },
+  }),
+  { scope: "scene" },
+);

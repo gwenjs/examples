@@ -1,7 +1,8 @@
 import { use2DCamera } from "@gwenjs/camera2d";
+import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate } from "@gwenjs/core/system";
 import { Keys, useKeyboard, useMouse } from "@gwenjs/input";
-import { state, WORLD, ZOOM } from "../state";
+import { Game, WORLD, ZOOM } from "../state";
 
 /** Pan speed in screen px per second: the same feel at every zoom. */
 const PAN_SPEED = 700;
@@ -10,6 +11,7 @@ const ZOOM_STEP = 1.15;
 
 /** Pans with WASD / arrows, zooms with the wheel, keeps the view inside the world. `state.cam` is the camera centre; the camera zoom is the same scale (renderer-html#29). */
 export const CameraSystem = defineSystem(() => {
+  const state = useStore(Game);
   const camera = use2DCamera({ zoom: state.cam.zoom, position: { x: state.cam.x, y: state.cam.y } });
   const keyboard = useKeyboard();
   const mouse = useMouse();

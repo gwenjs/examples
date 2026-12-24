@@ -1,7 +1,8 @@
-import { defineActor, definePrefab, onDestroy, onStart } from "@gwenjs/core/actor";
+import { defineActor, onDestroy, onStart } from "@gwenjs/core/actor";
+import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
-import { COST, state, type UnitKind } from "../state";
+import { COST, Game, type UnitKind } from "../state";
 
 const CSS = `
 html,body{margin:0;width:100%;height:100%;overflow:hidden}body{position:relative}
@@ -24,7 +25,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden}body{position:relative
 `;
 
 /** The screen layer: credits, build buttons, selection count, base health, selection box, result banner. */
-export const HudActor = defineActor(definePrefab([]), () => {
+export const HudActor = defineActor(() => {
+  const state = useStore(Game);
   const html = useHTML("hud", "hud");
   const root = document.createElement("div");
   root.className = "rts-hud";
@@ -77,7 +79,7 @@ export const HudActor = defineActor(definePrefab([]), () => {
   });
   onUpdate(() => {
     credits.textContent = String(Math.floor(state.credits));
-    selected.textContent = String(state.selection.size);
+    selected.textContent = String(state.selection.length);
     fieldLeft.textContent = String(Math.floor(state.fieldLeft));
     const base = document.querySelector("[data-rts-base='player']");
     baseHp.textContent = base?.getAttribute("data-rts-hp") ?? "0";
