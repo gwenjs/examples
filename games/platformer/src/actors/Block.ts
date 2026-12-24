@@ -1,11 +1,11 @@
-import { defineActor, definePrefab, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, onStart, useEntityId } from "@gwenjs/core/actor";
 import { usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import type { BlockDef } from "../levels/data";
 import { PX } from "../units";
 
 /** A fixed block of ground. It is a physics box and a CSS box. */
-export const Block = defineActor(definePrefab([]), (props: BlockDef) => {
+export const Block = defineActor((props: BlockDef) => {
   const id = useEntityId();
   const physics = usePhysics2D();
   // A fixed body at the centre, in metres. Not `useBoxCollider`: its body starts at the pose of the

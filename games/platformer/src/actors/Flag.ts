@@ -1,9 +1,10 @@
 import { emit } from "@gwenjs/core";
-import { defineActor, definePrefab, onStart, useActor, useEntityId } from "@gwenjs/core/actor";
+import { useStore } from "@gwenjs/core/store";
+import { defineActor, onStart, useActor, useEntityId } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { beep } from "../audio";
-import { Hud } from "./Hud";
+import { Run } from "../store";
 import { Player } from "./Player";
 
 /** The pole is 3.5 m high: a jump that passes it counts. */
@@ -14,10 +15,10 @@ const FLAG =
   '<circle cx="12.5" cy="6" r="6" fill="#ffd166"/></svg>';
 
 /** The goal: touching it completes the level. */
-export const Flag = defineActor(definePrefab([]), (props: { x: number; y: number }) => {
+export const Flag = defineActor((props: { x: number; y: number }) => {
   const id = useEntityId();
   const player = useActor(Player);
-  const hud = useActor(Hud);
+  const run = useStore(Run);
   const html = useHTML("world", String(id));
   let reached = false;
   onStart(() => {
@@ -31,7 +32,7 @@ export const Flag = defineActor(definePrefab([]), (props: { x: number; y: number
       reached = true;
       beep(660, 120);
       beep(990, 240);
-      emit("level:complete", hud.get()?.coins() ?? 0);
+      emit("level:complete", run.coins);
     }
   });
 });
