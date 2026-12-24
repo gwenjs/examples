@@ -5,6 +5,8 @@ import { WIDTH } from "../src/constants";
 interface TestPad {
   axes: number[];
   buttons: { pressed: boolean; touched: boolean; value: number }[];
+  /** Called each time the game reads the pad. */
+  onRead?: () => void;
 }
 
 declare global {
@@ -71,8 +73,13 @@ test("the gamepad stick moves the ship and button A fires", async ({ page }) => 
     const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
     const pad = { id: "test pad", index: 0, connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons };
     window.testPad = pad;
-    navigator.getGamepads = () => [pad as Partial<Gamepad> as Gamepad, null, null, null];
+    navigator.getGamepads = () => {
+      window.testPad?.onRead?.();
+      return [pad as Partial<Gamepad> as Gamepad, null, null, null];
+    };
   });
+  // Waits until the game has read the new state: it reads the pad once per frame, so a release and a press between two
+  // frames would never be seen, and the button that started the game would not fire (scene change, see below).
   const setPad = (axisX: number, buttonA: boolean) =>
     page.evaluate(
       ([x, a]) => {
@@ -80,6 +87,9 @@ test("the gamepad stick moves the ship and button A fires", async ({ page }) => 
         if (pad === undefined) throw new Error("the test pad is not installed");
         pad.axes[0] = x;
         pad.buttons[0] = { pressed: a, touched: a, value: a ? 1 : 0 };
+        return new Promise<void>((resolve) => {
+          pad.onRead = resolve;
+        });
       },
       [axisX, buttonA] as const,
     );
@@ -87,28 +97,24 @@ test("the gamepad stick moves the ship and button A fires", async ({ page }) => 
   await page.goto("/");
   await expect(page.locator("[data-scene=title]")).toBeVisible();
   await setPad(0, true); // button A starts the game
-  try {
-    await expect(page.locator("[data-scene=game]")).toBeVisible();
-    // Release A: on the current stack, a button held across the scene change does not fire until it is pressed again.
-    await setPad(0, false);
-    const ship = page.locator("[data-ship]");
-    const x = async () => (await ship.boundingBox())?.x ?? Number.NaN;
-    // The ship starts at the centre of the play field. A frame drawn before the camera of the game scene is active
-    // puts world (0, 0) at the centre of the viewport (renderer-html eb5a9ab): wait until the ship is drawn at its start.
-    const centre = async () => {
-      const found = await ship.boundingBox();
-      return found ? found.x + found.width / 2 : Number.NaN;
-    };
-    await expect.poll(centre).toBeCloseTo(WIDTH / 2, 0);
-    const before = await x();
-    expect(before).not.toBeNaN();
+  await expect(page.locator("[data-scene=game]")).toBeVisible();
+  // Release A: on the current stack, a button held across the scene change does not fire until it is pressed again.
+  await setPad(0, false);
+  const ship = page.locator("[data-ship]");
+  const x = async () => (await ship.boundingBox())?.x ?? Number.NaN;
+  // The ship starts at the centre of the play field. A frame drawn before the camera of the game scene is active
+  // puts world (0, 0) at the centre of the viewport (renderer-html eb5a9ab): wait until the ship is drawn at its start.
+  const centre = async () => {
+    const found = await ship.boundingBox();
+    return found ? found.x + found.width / 2 : Number.NaN;
+  };
+  await expect.poll(centre).toBeCloseTo(WIDTH / 2, 0);
+  const before = await x();
+  expect(before).not.toBeNaN();
 
-    await setPad(1, true); // stick right, button A held: the ship moves right and fires
-    await expect.poll(x).toBeGreaterThan(before + 50);
-    await expect(page.locator("[data-bullet]").first()).toBeVisible();
-  } finally {
-    await setPad(0, false);
-  }
+  await setPad(1, true); // stick right, button A held: the ship moves right and fires
+  await expect.poll(x).toBeGreaterThan(before + 50);
+  await expect(page.locator("[data-bullet]").first()).toBeVisible();
 });
 
 test("a second game starts with a score of 0, with no reset by hand", async ({ page }) => {
