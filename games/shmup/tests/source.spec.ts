@@ -27,3 +27,13 @@ test("no pool in the props of an actor", () => {
   expect(filesMatching(/\bActorPool\b/, "actors/")).toEqual([]);
   expect(filesMatching(/^\s+(pool|bullets)\??:/m, "actors/")).toEqual([]);
 });
+
+test("no registry file and no module-level Map in src", () => {
+  expect(existsSync(`${SRC}registry.ts`)).toBe(false);
+  expect(filesMatching(/^(export )?(const|let) .*\bnew (Map|Set|WeakMap)\b/m)).toEqual([]);
+});
+
+test("the state of a run is a scene store, with no reset by hand", () => {
+  expect(filesMatching(/\bresetRun\b/)).toEqual([]);
+  expect(filesMatching(/defineStore\([^]*scope: "scene"/)).toEqual(["state.ts"]);
+});
