@@ -1,13 +1,14 @@
 import type { EntityId } from "@gwenjs/core";
 import { useActor } from "@gwenjs/core/actor";
 import { defineScene, onEnter, onExit, useSystem } from "@gwenjs/core/scene";
+import { useStore } from "@gwenjs/core/store";
 import { Ball } from "../actors/Ball";
 import { Block } from "../actors/Block";
 import { Fragment } from "../actors/Fragment";
 import { Ground } from "../actors/Ground";
 import { Hud } from "../actors/Hud";
 import { Stage } from "../actors/Stage";
-import { createState } from "../state";
+import { Sandbox } from "../state";
 import { FeedbackSystem } from "../systems/FeedbackSystem";
 import { SandboxSystem } from "../systems/SandboxSystem";
 import { wallCells } from "../wall";
@@ -16,7 +17,7 @@ import { wallCells } from "../wall";
 const MAX_BALLS = 6;
 
 export const SandboxScene = defineScene("sandbox", () => {
-  const state = createState();
+  const state = useStore(Sandbox);
   const ground = useActor(Ground);
   const blocks = useActor(Block);
   const balls = useActor(Ball);
@@ -26,12 +27,12 @@ export const SandboxScene = defineScene("sandbox", () => {
   const thrown: EntityId[] = [];
 
   const spawnWall = (): void => {
-    for (const cell of wallCells()) blocks.spawn({ ...cell, state });
+    for (const cell of wallCells()) blocks.spawn(cell);
   };
 
   useSystem(FeedbackSystem());
   useSystem(
-    SandboxSystem(state, {
+    SandboxSystem({
       spawnWall,
       clear: () => {
         blocks.despawnAll();
@@ -40,7 +41,7 @@ export const SandboxScene = defineScene("sandbox", () => {
         thrown.length = 0;
       },
       throwBall: (shot) => {
-        thrown.push(balls.spawn({ ...shot, state }));
+        thrown.push(balls.spawn(shot));
         while (thrown.length > MAX_BALLS) {
           const oldest = thrown.shift();
           if (oldest !== undefined) balls.despawn(oldest);
@@ -48,7 +49,7 @@ export const SandboxScene = defineScene("sandbox", () => {
       },
       breakBlock: ({ blockId, row, position, rotation, shards }) => {
         blocks.despawn(blockId);
-        for (const { shard, velocity } of shards) fragments.spawn({ state, shard, row, position, rotation, velocity });
+        for (const { shard, velocity } of shards) fragments.spawn({ shard, row, position, rotation, velocity });
       },
       setOrbit: (on) => stage.get()?.orbit(on),
     }),
@@ -76,7 +77,7 @@ export const SandboxScene = defineScene("sandbox", () => {
     window.addEventListener("keydown", onKey);
     ground.spawn();
     stage.spawn();
-    hud.spawn({ state });
+    hud.spawn();
     spawnWall();
   });
 

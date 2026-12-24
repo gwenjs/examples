@@ -1,4 +1,4 @@
-import { defineActor, definePrefab } from "@gwenjs/core/actor";
+import { defineActor } from "@gwenjs/core/actor";
 import { use3DCamera } from "@gwenjs/camera3d";
 import { useThree } from "@gwenjs/renderer-three";
 import { AmbientLight, DirectionalLight, Group } from "@gwenjs/renderer-three/three";
@@ -6,7 +6,7 @@ import { cameraAt } from "../aim";
 import { VIEW } from "../state";
 
 /** The lights and the camera. The public API turns the orbit on and off. */
-export const Stage = defineActor(definePrefab([]), () => {
+export const Stage = defineActor(() => {
   const sun = new DirectionalLight(0xffffff, 2.2);
   sun.position.set(6, 12, 9);
   // One object per actor: the two lights go in one group.
