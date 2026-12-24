@@ -1,4 +1,4 @@
-import { defineActor, definePrefab, onStart } from "@gwenjs/core/actor";
+import { defineActor, onStart } from "@gwenjs/core/actor";
 import { useHTML } from "@gwenjs/renderer-html";
 import { shape } from "../dom";
 import { state } from "../state";
@@ -12,7 +12,7 @@ function line(css: string, text: string, attrs: Record<string, string> = {}): HT
 }
 
 /** The game over screen: the result (`data-gameover-result` is "lost" or "won") and the final score. */
-export const GameOverView = defineActor(definePrefab([]), () => {
+export const GameOverView = defineActor(() => {
   const html = useHTML("hud", "gameover");
   onStart(() => {
     const won = state.result === "won";

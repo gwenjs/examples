@@ -1,4 +1,4 @@
-import { defineActor, definePrefab, onStart } from "@gwenjs/core/actor";
+import { defineActor, onStart } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { INVULNERABLE_SECONDS } from "../constants";
@@ -17,7 +17,7 @@ function counter(label: string, attribute: string): { root: HTMLElement; value: 
 }
 
 /** Score, lives and wave, drawn over the game. The text of each counter is the bare number. */
-export const Hud = defineActor(definePrefab([]), () => {
+export const Hud = defineActor(() => {
   const html = useHTML("hud", "hud");
   const score = counter("SCORE", "data-hud-score");
   const lives = counter("LIVES", "data-hud-lives");

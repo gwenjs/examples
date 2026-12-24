@@ -4,7 +4,9 @@ import { Boss } from "../actors/Boss";
 import { CameraRig } from "../actors/CameraRig";
 import { Hud } from "../actors/Hud";
 import { Ship } from "../actors/Ship";
-import { BulletPool, EnemyBulletPool, EnemyPool } from "../pools";
+import { BulletPool } from "../actors/Bullet";
+import { EnemyPool } from "../actors/Enemy";
+import { EnemyBulletPool } from "../actors/EnemyBullet";
 import { resetRun } from "../state";
 import { FeedbackSystem } from "../systems/FeedbackSystem";
 import { WaveSystem } from "../systems/WaveSystem";
@@ -14,16 +16,17 @@ export const GameScene = defineScene("Game", () => {
   const boss = useActor(Boss);
   const hud = useActor(Hud);
   const camera = useActor(CameraRig);
-  const bullets = useActorPool(BulletPool);
+  // The actors ask for their own pool: the scene installs the three, and gives the enemy pool to the director.
+  useActorPool(BulletPool);
+  useActorPool(EnemyBulletPool);
   const enemies = useActorPool(EnemyPool);
-  const enemyBullets = useActorPool(EnemyBulletPool);
-  useSystem(WaveSystem({ enemies, enemyBullets, boss }));
+  useSystem(WaveSystem({ enemies, boss }));
   useSystem(FeedbackSystem(camera));
 
   onEnter(() => {
     resetRun();
     camera.spawnOnce();
     hud.spawnOnce();
-    ship.spawnOnce({ bullets });
+    ship.spawnOnce();
   });
 });
