@@ -1,9 +1,13 @@
 import { emit } from "@gwenjs/core";
+import { useActorLookup } from "@gwenjs/core/actor";
+import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate, useQuery } from "@gwenjs/core/system";
 import { Keys, useKeyboard, useMouse, useTouch } from "@gwenjs/input";
+import { Box } from "../actors/Box";
+import { Player } from "../actors/Player";
 import { BoxTag, GridPos, PlayerTag, WallTag } from "../components";
-import type { PuzzleState } from "../state";
-import { findAt, firstOf } from "./grid";
+import { Level } from "../state";
+import { standsOn } from "./grid";
 
 /** Pixels the pointer must be away from the keeper to count as a direction. */
 const DEAD_ZONE = 8;
@@ -16,31 +20,45 @@ function inside(element: Element | null, x: number, y: number): boolean {
 
 /**
  * The rules. Keyboard, mouse and touch go in; steps, pushes, undo and restart come out.
- * Walls, boxes and the keeper are read and written through `GridPos` queries.
+ * Walls are found with a query. A box and the keeper are found with a query, then read and written through the
+ * `GridPos` handle that their actor returns.
  */
-export const MoveSystem = defineSystem((state: PuzzleState) => {
+export const MoveSystem = defineSystem(() => {
+  const state = useStore(Level);
   const keyboard = useKeyboard();
   const mouse = useMouse();
   const touch = useTouch();
   const walls = useQuery([GridPos, WallTag]);
   const boxes = useQuery([GridPos, BoxTag]);
   const players = useQuery([GridPos, PlayerTag]);
+  const boxActors = useActorLookup(Box);
+  const playerActors = useActorLookup(Player);
+
+  /** The `GridPos` of the keeper. */
+  const keeper = () => {
+    const id = players.first();
+    return id === undefined ? undefined : playerActors.get(id)?.pos;
+  };
+
+  /** The `GridPos` of the box that stands on a cell, if any. */
+  const boxAt = (col: number, row: number) => {
+    const id = boxes.find(standsOn(col, row));
+    return id === undefined ? undefined : boxActors.get(id)?.pos;
+  };
 
   /** One step. Blocked by a wall, or by a box that has a wall or a box behind it. */
   const step = (dc: number, dr: number): void => {
-    const player = firstOf(players);
+    const player = keeper();
     if (!player) return;
-    const col = (player.grid.col[player.index] ?? 0) + dc;
-    const row = (player.grid.row[player.index] ?? 0) + dr;
-    if (findAt(walls, col, row)) return;
-    const box = findAt(boxes, col, row);
+    const col = player.col + dc;
+    const row = player.row + dr;
+    if (walls.some(standsOn(col, row))) return;
+    const box = boxAt(col, row);
     if (box) {
-      if (findAt(walls, col + dc, row + dr) || findAt(boxes, col + dc, row + dr)) return;
-      box.grid.col[box.index] = col + dc;
-      box.grid.row[box.index] = row + dr;
+      if (walls.some(standsOn(col + dc, row + dr)) || boxAt(col + dc, row + dr)) return;
+      box.$set({ col: col + dc, row: row + dr });
     }
-    player.grid.col[player.index] = col;
-    player.grid.row[player.index] = row;
+    player.$set({ col, row });
     state.moves += 1;
     state.history.push({ dc, dr, pushed: box !== undefined });
     emit("puzzle:moved", state.moves, box !== undefined);
@@ -49,19 +67,11 @@ export const MoveSystem = defineSystem((state: PuzzleState) => {
   /** Takes the last step back, with the box it pushed. Returns false when there is nothing to undo. */
   const takeBack = (): boolean => {
     const last = state.history.pop();
-    const player = firstOf(players);
+    const player = keeper();
     if (!last || !player) return false;
-    const col = player.grid.col[player.index] ?? 0;
-    const row = player.grid.row[player.index] ?? 0;
-    if (last.pushed) {
-      const box = findAt(boxes, col + last.dc, row + last.dr);
-      if (box) {
-        box.grid.col[box.index] = col;
-        box.grid.row[box.index] = row;
-      }
-    }
-    player.grid.col[player.index] = col - last.dc;
-    player.grid.row[player.index] = row - last.dr;
+    const { col, row } = player;
+    if (last.pushed) boxAt(col + last.dc, row + last.dr)?.$set({ col, row });
+    player.$set({ col: col - last.dc, row: row - last.dr });
     state.moves -= 1;
     return true;
   };

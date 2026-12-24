@@ -1,5 +1,5 @@
 import { useHook } from "@gwenjs/core";
-import { defineActor, definePrefab, onStart, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, onStart, useEntityId } from "@gwenjs/core/actor";
 import { useHTML } from "@gwenjs/renderer-html";
 import { LEVELS } from "../levels";
 
@@ -7,7 +7,7 @@ const BUTTON =
   "pointer-events:auto;white-space:nowrap;cursor:pointer;font:inherit;color:#d8f3e6;background:#1d4136;border:2px solid #2f6b55;border-radius:8px;padding:4px 12px";
 
 /** The screen overlay: level, move counter, undo and restart buttons. Redrawn on each move hook. */
-export const Hud = defineActor(definePrefab([]), (props: { level: number }) => {
+export const Hud = defineActor((props: { level: number }) => {
   const id = useEntityId();
   const html = useHTML("hud", String(id));
   const draw = (moves: number): void => {

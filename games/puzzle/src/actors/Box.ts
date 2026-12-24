@@ -25,5 +25,6 @@ export const Box = defineActor(
     onUpdate(() => {
       transform.setPosition(props.ox + pos.col * CELL, props.oy + pos.row * CELL);
     });
+    return { pos };
   },
 );
