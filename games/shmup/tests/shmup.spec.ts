@@ -111,7 +111,7 @@ test("the gamepad stick moves the ship and button A fires", async ({ page }) => 
   }
 });
 
-test("restarting after the game over resets the score and the lives", async ({ page }) => {
+test("a second game starts with a score of 0, with no reset by hand", async ({ page }) => {
   await startGame(page);
 
   // Score first: hold fire until the HUD score is above 0, then let the idle ship lose its lives.
