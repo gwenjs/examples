@@ -9,6 +9,8 @@ const TOLERANCE = 4;
 const EDGE = 30;
 
 type Box = { x: number; y: number; width: number; height: number };
+/** The boxes of level 2 that the carry test reads in one go. */
+type Scan = { player: Box; mover: Box; step: Box; slabs: Box[] };
 
 async function box(locator: Locator): Promise<Box> {
   const found = await locator.first().boundingBox();
@@ -234,4 +236,133 @@ test("a moving platform starts at its place in the level", async ({ page }) => {
   // One metre of slack: at 2 m/s and at most 4 steps of 1/60 s per frame, 5 frames move the platform 0.7 m.
   const strays = (await offsets()).filter((at) => Math.hypot(at.x - place.x, at.y - place.y) > PLATFORM_HEIGHT);
   expect(strays).toEqual([]);
+});
+
+test("a moving platform carries the player that stands on it", async ({ page }) => {
+  test.setTimeout(120_000);
+  const HALF_PLATFORM = 75;
+  const HALF_PLAYER = 25;
+  // Over one second the platform moves 2 m, 100 px: a player carried with it moves at least this far from where it stood.
+  const CARRIED = 40;
+  /** Where to start a jump or a stop, from the edge of a slab, in pixels. */
+  const EDGE = 30;
+  await page.goto("/");
+  const level = page.locator("[data-hud-level]");
+  await expect(level).toHaveText("Level 1");
+
+  const held = new Set<string>();
+  const hold = async (key: string, down: boolean): Promise<void> => {
+    if (held.has(key) === down) return;
+    if (down) held.add(key);
+    else held.delete(key);
+    await (down ? page.keyboard.down(key) : page.keyboard.up(key));
+  };
+  /** The player, the platform, the step and the slabs of ground (left to right), in one read. `null` while one is not on the page. */
+  const scan = (): Promise<Scan | null> =>
+    page.evaluate(() => {
+      const rect = (element: Element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      const player = document.querySelector("[data-player]");
+      const mover = document.querySelector('[data-block="mover"]');
+      const step = document.querySelector('[data-block="step"]');
+      const slabs = [...document.querySelectorAll('[data-block="ground"]')].map(rect).sort((a, b) => a.x - b.x);
+      return player && mover && step ? { player: rect(player), mover: rect(mover), step: rect(step), slabs } : null;
+    });
+  const middle = (at: Box): number => at.x + at.width / 2;
+
+  // Level 1 is run with the keys held. On level 2 the keys are driven by what is on the page: jump the first gap,
+  // stop at the end of the second slab, step onto the platform when it comes back, stop on it.
+  let phase = 0;
+  const drive = async (): Promise<boolean> => {
+    const seen = await scan();
+    if (!seen || seen.slabs.length < 3) return false;
+    const { player, mover, slabs } = seen;
+    const [first, second] = slabs;
+    if (!first || !second) return false;
+    const x = middle(player);
+    const airborne = player.y + player.height < first.y - 8;
+    if (phase === 0) {
+      await hold("Space", false);
+      await hold("ArrowRight", true);
+      if (x >= first.x + first.width - EDGE) {
+        await hold("Space", true);
+        phase = 1;
+      }
+    } else if (phase === 1 && airborne) {
+      await hold("Space", false);
+      phase = 2;
+    } else if (phase === 2 && !airborne && x > second.x + EDGE) {
+      phase = 3;
+    } else if (phase === 3 && x >= second.x + second.width - EDGE) {
+      await hold("ArrowRight", false);
+      phase = 4;
+    } else if (phase === 4 && mover.x <= second.x + second.width + EDGE) {
+      await hold("ArrowRight", true);
+      phase = 5;
+    } else if (phase === 5 && x >= mover.x + 2 * HALF_PLAYER) {
+      await hold("ArrowRight", false);
+      phase = 6;
+    }
+    // Standing on the platform: the feet at its top, the centre within it.
+    return phase === 6 && Math.abs(player.y + player.height - mover.y) <= 4 && Math.abs(x - middle(mover)) < HALF_PLATFORM - HALF_PLAYER;
+  };
+
+  await hold("ArrowRight", true);
+  await hold("Space", true);
+  try {
+    await expect(level).toHaveText("Level 2", { timeout: 45_000 });
+    await expect.poll(drive, { intervals: [10], timeout: 60_000 }).toBe(true);
+  } finally {
+    for (const key of held) await page.keyboard.up(key);
+  }
+
+  // The keys are up. The platform goes on: the player goes with it, and stays on it. A player left behind falls and
+  // the level starts again: the page then has no player on a platform, which reads as no move.
+  const offset = (seen: Scan): number => middle(seen.player) - middle(seen.step);
+  const standing = await scan();
+  if (!standing) throw new Error("the page has no platform");
+  const from = offset(standing);
+  let drift = 0;
+  await expect
+    .poll(
+      async () => {
+        const seen = await scan();
+        if (!seen) return 0;
+        drift = Math.max(drift, Math.abs(middle(seen.player) - middle(seen.mover)));
+        return Math.abs(offset(seen) - from);
+      },
+      { intervals: [50], timeout: 10_000 },
+    )
+    .toBeGreaterThan(CARRIED);
+  expect(drift).toBeLessThan(HALF_PLATFORM);
+});
+
+test("a restart after a fall gives back the coins the level started with", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const level = page.locator("[data-hud-level]");
+  const coins = page.locator("[data-hud-coins]");
+  const count = async (): Promise<number> => Number(((await coins.first().textContent()) ?? "").replace("Coins ", ""));
+  await expect(level).toHaveText("Level 1");
+
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    await expect(level).toHaveText("Level 2", { timeout: 45_000 });
+    const started = await count();
+    expect(started).toBeGreaterThan(0);
+    // Level 2 picks up a coin before its first gap: the count goes above the one the level started with.
+    await expect.poll(count, { intervals: [50], timeout: 15_000 }).toBeGreaterThan(started);
+    // No jump any more: the player runs into the first gap, falls, and the level restarts.
+    await page.keyboard.up("Space");
+    await page.locator("[data-player]").evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute("data-first-life", "")));
+    await expect(page.locator("[data-player]:not([data-first-life])")).toHaveCount(1, { timeout: 30_000 });
+    await expect(level).toHaveText("Level 2");
+    expect(await count()).toBe(started);
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
 });
