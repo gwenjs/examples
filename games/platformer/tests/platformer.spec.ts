@@ -238,7 +238,24 @@ test("a moving platform starts at its place in the level", async ({ page }) => {
   expect(strays).toEqual([]);
 });
 
-test("a moving platform carries the player that stands on it", async ({ page }) => {
+/**
+ * Plays the game one frame of 16 ms at a time until `done`, which sees every frame. The page must have the paused clock of
+ * the test: a slow machine makes the test longer, and the player still stops where the keys are released.
+ */
+async function playUntil(page: Page, done: () => Promise<boolean>, timeout: number): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(16);
+        return done();
+      },
+      { intervals: [0], timeout },
+    )
+    .toBe(true);
+}
+
+/** Runs to level 2, waits `late` frames once the platform is near, walks onto it and rides it. */
+async function rideThePlatform(page: Page, late: number): Promise<void> {
   test.setTimeout(120_000);
   const HALF_PLATFORM = 75;
   const HALF_PLAYER = 25;
@@ -246,9 +263,13 @@ test("a moving platform carries the player that stands on it", async ({ page }) 
   const CARRIED = 40;
   /** Where to start a jump or a stop, from the edge of a slab, in pixels. */
   const EDGE = 30;
+  // In real time, a look that comes late releases the key too late: the player runs off the slab.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
   await page.goto("/");
-  const level = page.locator("[data-hud-level]");
-  await expect(level).toHaveText("Level 1");
+  const onLevel = (name: string) => async (): Promise<boolean> =>
+    (await page.locator("[data-hud-level]").allTextContents()).includes(name);
+  await playUntil(page, onLevel("Level 1"), 15_000);
 
   const held = new Set<string>();
   const hold = async (key: string, down: boolean): Promise<void> => {
@@ -275,6 +296,7 @@ test("a moving platform carries the player that stands on it", async ({ page }) 
   // Level 1 is run with the keys held. On level 2 the keys are driven by what is on the page: jump the first gap,
   // stop at the end of the second slab, step onto the platform when it comes back, stop on it.
   let phase = 0;
+  let waited = 0;
   const drive = async (): Promise<boolean> => {
     const seen = await scan();
     if (!seen || seen.slabs.length < 3) return false;
@@ -298,7 +320,7 @@ test("a moving platform carries the player that stands on it", async ({ page }) 
     } else if (phase === 3 && x >= second.x + second.width - EDGE) {
       await hold("ArrowRight", false);
       phase = 4;
-    } else if (phase === 4 && mover.x <= second.x + second.width + EDGE) {
+    } else if (phase === 4 && mover.x <= second.x + second.width + EDGE && waited++ >= late) {
       await hold("ArrowRight", true);
       phase = 5;
     } else if (phase === 5 && x >= mover.x + 2 * HALF_PLAYER) {
@@ -312,8 +334,8 @@ test("a moving platform carries the player that stands on it", async ({ page }) 
   await hold("ArrowRight", true);
   await hold("Space", true);
   try {
-    await expect(level).toHaveText("Level 2", { timeout: 45_000 });
-    await expect.poll(drive, { intervals: [10], timeout: 60_000 }).toBe(true);
+    await playUntil(page, onLevel("Level 2"), 45_000);
+    await playUntil(page, drive, 60_000);
   } finally {
     for (const key of held) await page.keyboard.up(key);
   }
@@ -325,19 +347,24 @@ test("a moving platform carries the player that stands on it", async ({ page }) 
   if (!standing) throw new Error("the page has no platform");
   const from = offset(standing);
   let drift = 0;
-  await expect
-    .poll(
-      async () => {
-        const seen = await scan();
-        if (!seen) return 0;
-        drift = Math.max(drift, Math.abs(middle(seen.player) - middle(seen.mover)));
-        return Math.abs(offset(seen) - from);
-      },
-      { intervals: [50], timeout: 10_000 },
-    )
-    .toBeGreaterThan(CARRIED);
+  await playUntil(
+    page,
+    async () => {
+      const seen = await scan();
+      if (!seen) return false;
+      drift = Math.max(drift, Math.abs(middle(seen.player) - middle(seen.mover)));
+      return Math.abs(offset(seen) - from) > CARRIED;
+    },
+    10_000,
+  );
   expect(drift).toBeLessThan(HALF_PLATFORM);
-});
+}
+
+test("a moving platform carries the player that stands on it", ({ page }) => rideThePlatform(page, 0));
+
+// Where the player meets the side of the platform depends on the frame it starts to walk. With square corners it caught there
+// for about half of the first 30 frames, this one included, and fell.
+test("the player does not catch on the side of a moving platform", ({ page }) => rideThePlatform(page, 5));
 
 test("a restart after a fall gives back the coins the level started with", async ({ page }) => {
   test.setTimeout(120_000);
