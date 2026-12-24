@@ -135,23 +135,10 @@ test("a second game starts again at wave 1", async ({ page }) => {
   await loseTheRun(page);
   await confirmInto(page, "game");
 
-  // Wave 1 flies down the column where the ship starts. A second game that went on with the counters of the
-  // first one would skip it: wave 2 enemies sway around other columns.
-  const ship = await page.locator("[data-ship]").boundingBox();
-  if (ship === null) throw new Error("the ship is not on screen");
-  const shipColumn = ship.x + ship.width / 2;
-  const enemyColumns = () =>
-    page.locator("[data-enemy]").evaluateAll((elements) =>
-      elements
-        .filter((element) => element.checkVisibility())
-        .map((element) => {
-          const box = element.getBoundingClientRect();
-          return box.x + box.width / 2;
-        }),
-    );
-  await expect
-    .poll(async () => (await enemyColumns()).some((column) => Math.abs(column - shipColumn) < 6), { timeout: 8_000 })
-    .toBe(true);
+  // Only wave 1 is made of "straight" enemies. A second game that went on with the counters of the first one would
+  // skip it and send the "zigzag" enemies of wave 2. The kind, not the place: on the first frame of the scene its
+  // camera is not active yet, the ship is hidden and its box is at another place (800, not 400).
+  await expect(page.locator("[data-enemy]:visible").first()).toHaveAttribute("data-enemy", "straight", { timeout: 8_000 });
   await expect(page.locator("[data-hud-wave]")).toHaveText("1");
 });
 
