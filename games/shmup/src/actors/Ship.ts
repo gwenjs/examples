@@ -1,5 +1,6 @@
-import { defineActor, onDestroy, onStart, useActorPool, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, onDestroy, onStart, useActorLookup, useActorPool, useEntityId } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
+import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
 import { usePlayer } from "@gwenjs/input";
 import { onContact, usePhysics2D } from "@gwenjs/physics2d";
@@ -7,9 +8,12 @@ import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, INVULNERABLE_SECONDS, PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
 import { actions } from "../input";
-import { hostiles, otherOf } from "../registry";
-import { state } from "../state";
+import { otherOf } from "../contact";
+import { Run } from "../state";
+import { Boss } from "./Boss";
 import { BulletPool } from "./Bullet";
+import { Enemy } from "./Enemy";
+import { EnemyBullet } from "./EnemyBullet";
 
 /** Pixels per second. */
 const SPEED = 320;
@@ -27,6 +31,8 @@ const FIRE_EVERY = 0.16;
 export const Ship = defineActor(() => {
   const id = useEntityId();
   const bullets = useActorPool(BulletPool);
+  const state = useStore(Run);
+  const hostiles = useActorLookup([Enemy, Boss, EnemyBullet]);
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   // Not `useAction`: the state it returns at setup time is a snapshot that never changes, see README (Frictions).
@@ -67,7 +73,7 @@ export const Ship = defineActor(() => {
     if (state.lives > 0) return;
     state.over = true;
     state.result = "lost";
-    emit("nav:gameOver");
+    emit("nav:gameOver", state.score, state.result);
   });
 
   onUpdate((dt) => {

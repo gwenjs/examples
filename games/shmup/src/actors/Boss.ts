@@ -1,12 +1,12 @@
 import { defineActor, onDestroy, onStart, useActorPool, useEntityId } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
+import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
 import { useKinematicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
-import { hostiles, type Hostile } from "../registry";
-import { state } from "../state";
+import { Run } from "../state";
 import { EnemyBulletPool, type EnemyBulletProps } from "./EnemyBullet";
 
 export const BOSS_HP = 40;
@@ -25,6 +25,7 @@ export const BOSS_START_Y = -HALF_HEIGHT;
 export const Boss = defineActor(() => {
   const id = useEntityId();
   const bullets = useActorPool(EnemyBulletPool);
+  const state = useStore(Run);
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   const body = useKinematicBody();
@@ -39,31 +40,6 @@ export const Boss = defineActor(() => {
   const shotPlace = { at: muzzle };
   const bar = shape("position:absolute;left:0;top:0;height:6px;background:#ff5d73;width:100%");
 
-  const hostile: Hostile = {
-    get alive() {
-      return alive;
-    },
-    damage(amount) {
-      hp -= amount;
-      bar.style.width = `${Math.max(0, hp) / BOSS_HP * 100}%`;
-      emit("fx:enemyHit");
-      if (hp > 0) return;
-      alive = false;
-      hostiles.delete(id);
-      state.score += BOSS_POINTS;
-      state.result = "won";
-      emit("fx:boss");
-      if (!state.over) {
-        state.over = true;
-        emit("nav:gameOver");
-      }
-    },
-    crash() {
-      // The ship ramming the boss does not hurt it.
-    },
-  };
-  hostiles.set(id, hostile);
-
   onStart(() => {
     html.mount(
       shape(
@@ -74,7 +50,6 @@ export const Boss = defineActor(() => {
     );
   });
   onDestroy(() => {
-    hostiles.delete(id);
     physics.removeBody(id);
   });
 
@@ -96,4 +71,28 @@ export const Boss = defineActor(() => {
       }
     }
   });
+
+  // What the bullets and the ship reach through `useActorLookup`.
+  return {
+    get alive() {
+      return alive;
+    },
+    damage(amount: number) {
+      hp -= amount;
+      bar.style.width = `${Math.max(0, hp) / BOSS_HP * 100}%`;
+      emit("fx:enemyHit");
+      if (hp > 0) return;
+      alive = false;
+      state.score += BOSS_POINTS;
+      state.result = "won";
+      emit("fx:boss");
+      if (!state.over) {
+        state.over = true;
+        emit("nav:gameOver", state.score, state.result);
+      }
+    },
+    crash() {
+      // The ship ramming the boss does not hurt it.
+    },
+  };
 });

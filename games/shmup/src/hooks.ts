@@ -1,10 +1,11 @@
 import { defineHooks } from "@gwenjs/core";
 import type { InferHooks } from "@gwenjs/schema";
+import type { Result } from "./state";
 
 // Scenes emit a `nav:*` event, src/plugins/navigation.ts enters the next scene by name.
 export const NavHooks = defineHooks({
   "nav:start": (): void => undefined,
-  "nav:gameOver": (): void => undefined,
+  "nav:gameOver": (_score: number, _result: Result): void => undefined,
   "nav:restart": (): void => undefined,
 });
 

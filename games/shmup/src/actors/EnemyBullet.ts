@@ -1,10 +1,9 @@
-import { defineActor, defineActorPool, onDestroy, onRelease, onReset, onStart, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
+import { defineActor, defineActorPool, onRelease, onReset, onStart, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
 import { useKinematicBox } from "../kinematic-box";
-import { hostiles, type Hostile } from "../registry";
 
 /** A shot starts at the place given to `pool.acquire(props, place)`, in metres. */
 export interface EnemyBulletProps {
@@ -36,25 +35,13 @@ export const EnemyBullet = defineActor((props: EnemyBulletProps) => {
     y = transform.world.y * PPM;
     html.syncWorldPosition(x, y);
     html.setVisible(true);
-    hostiles.set(id, hostile);
   }
 
   function retire(): void {
     if (!alive) return;
     alive = false;
-    hostiles.delete(id);
     self.release();
   }
-
-  const hostile: Hostile = {
-    get alive() {
-      return alive;
-    },
-    damage() {
-      // Player bullets do not meet enemy bullets (collision layers), nothing to do.
-    },
-    crash: retire,
-  };
 
   onStart(() => {
     html.mount(
@@ -67,10 +54,8 @@ export const EnemyBullet = defineActor((props: EnemyBulletProps) => {
   onReset(begin);
   onRelease(() => {
     alive = false;
-    hostiles.delete(id);
     html.setVisible(false);
   });
-  onDestroy(() => hostiles.delete(id));
 
   onUpdate((dt) => {
     if (!alive) return;
@@ -80,6 +65,14 @@ export const EnemyBullet = defineActor((props: EnemyBulletProps) => {
     html.syncWorldPosition(x, y);
     if (y > HEIGHT + 20 || y < -20 || x < -20 || x > WIDTH + 20) retire();
   });
+
+  // Player bullets do not meet enemy bullets (collision layers): the ship only needs to know it is alive, and to crash it.
+  return {
+    get alive() {
+      return alive;
+    },
+    crash: retire,
+  };
 });
 
 // Sized above the peak of a normal run (the pool throws when it is full).

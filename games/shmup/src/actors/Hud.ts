@@ -1,9 +1,10 @@
 import { defineActor, onStart } from "@gwenjs/core/actor";
+import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { INVULNERABLE_SECONDS } from "../constants";
 import { shape } from "../dom";
-import { state } from "../state";
+import { Run } from "../state";
 import { WAVES } from "../waves";
 
 const LABEL = "font:600 14px/1.2 monospace;letter-spacing:.12em;color:#9aa6c4";
@@ -19,6 +20,7 @@ function counter(label: string, attribute: string): { root: HTMLElement; value: 
 /** Score, lives and wave, drawn over the game. The text of each counter is the bare number. */
 export const Hud = defineActor(() => {
   const html = useHTML("hud", "hud");
+  const state = useStore(Run);
   const score = counter("SCORE", "data-hud-score");
   const lives = counter("LIVES", "data-hud-lives");
   const wave = counter("WAVE", "data-hud-wave");
