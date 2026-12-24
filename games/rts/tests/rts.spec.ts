@@ -231,6 +231,16 @@ test("one wheel notch up scales the world by 1.15 around the view centre", async
   expect(at.y).toBeCloseTo(360 + (300 - 360) * 1.15, 0);
 });
 
+test("two wheel notches in one frame zoom twice", async ({ page }) => {
+  await waitForStartView(page);
+  // Both in one task of the page: no frame can come between them, as on a machine that draws few frames.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i += 1) window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120 }));
+  });
+  // 140 px / 1.15 / 1.15. One notch alone gives 122 px.
+  await expect.poll(fieldWidth(page)).toBeCloseTo(105.9, 0);
+});
+
 test("the wheel stops at the maximum zoom, 2", async ({ page }) => {
   await waitForStartView(page);
   await page.mouse.move(640, 360);
