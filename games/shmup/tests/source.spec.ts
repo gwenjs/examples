@@ -1,0 +1,29 @@
+import { expect, test } from "@playwright/test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// These tests read the source of the game: no page, no browser.
+const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+
+/** Every `.ts` file under `src/<folder>`, as `[path relative to src, text]`. */
+function sources(folder = ""): [string, string][] {
+  return readdirSync(`${SRC}${folder}`, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".ts"))
+    .map((name): [string, string] => [`${folder}${name}`, readFileSync(`${SRC}${folder}${name}`, "utf8")]);
+}
+
+/** The files of `src/<folder>` whose text matches `pattern`. */
+function filesMatching(pattern: RegExp, folder = ""): string[] {
+  return sources(folder)
+    .filter(([, text]) => pattern.test(text))
+    .map(([name]) => name);
+}
+
+test("no actor has an empty prefab", () => {
+  expect(filesMatching(/definePrefab\(\s*\[\s*\]/)).toEqual([]);
+});
+
+test("no pool in the props of an actor", () => {
+  expect(filesMatching(/\bActorPool\b/, "actors/")).toEqual([]);
+  expect(filesMatching(/^\s+(pool|bullets)\??:/m, "actors/")).toEqual([]);
+});
