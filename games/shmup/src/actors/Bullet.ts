@@ -24,7 +24,7 @@ export const Bullet = defineActor(() => {
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   const body = useDynamicBody({ gravityScale: 0, fixedRotation: true });
-  useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, isSensor: true, layer: "bullet", mask: ["enemy"] });
+  useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, sensor: true, layer: "bullet", mask: ["enemy"] });
   let alive = false;
 
   /** Used by the first spawn and by every reuse: a pooled actor does not run its factory again. */
