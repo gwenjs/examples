@@ -2,7 +2,7 @@ import { emit, type EntityId } from "@gwenjs/core";
 import { useActor, useActorLookup } from "@gwenjs/core/actor";
 import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate } from "@gwenjs/core/system";
-import { onContact, usePhysics3D } from "@gwenjs/physics3d";
+import { onAnyContact, usePhysics3D } from "@gwenjs/physics3d";
 import { Ball } from "../actors/Ball";
 import { Block } from "../actors/Block";
 import { Fragment } from "../actors/Fragment";
@@ -48,9 +48,7 @@ export const SandboxSystem = defineSystem((world: World) => {
   const hits: { block: EntityId; ball: EntityId }[] = [];
 
   // A ball that hits a block fast enough marks it. The break itself runs in the next frame.
-  onContact((contact) => {
-    if (!contact.started) return;
-    const { entityA: a, entityB: b } = contact;
+  onAnyContact((a, b) => {
     const [ball, block] = balls.has(a) ? [a, b] : [b, a];
     if (!balls.has(ball) || !blocks.has(block)) return;
     const v = physics.getLinearVelocity(ball);

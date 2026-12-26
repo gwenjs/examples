@@ -1,14 +1,13 @@
-import { defineActor, onDestroy, onStart, useActorLookup, useActorPool, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, onStart, useActorLookup, useActorPool, useEntityId, useTransform } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
 import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
 import { usePlayer } from "@gwenjs/input";
-import { onContact, usePhysics2D } from "@gwenjs/physics2d";
+import { useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, INVULNERABLE_SECONDS, PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
 import { actions } from "../input";
-import { otherOf } from "../contact";
 import { Run } from "../state";
 import { Boss } from "./Boss";
 import { BulletPool } from "./Bullet";
@@ -26,7 +25,7 @@ const FIRE_EVERY = 0.16;
 
 /**
  * The player's ship. Dynamic body without gravity, driven with a velocity, and a sensor collider:
- * physics2d reports a contact when an enemy or an enemy bullet overlaps it.
+ * its `onEnter` runs when an enemy or an enemy bullet starts to overlap it.
  */
 export const Ship = defineActor(() => {
   const id = useEntityId();
@@ -43,9 +42,13 @@ export const Ship = defineActor(() => {
   const shotPlace = { at: nose };
   let element: HTMLElement | undefined;
 
-  physics.addRigidBody(id, "dynamic", START_X / PPM, START_Y / PPM, { gravityScale: 0, fixedRotation: true });
-  physics.addBoxCollider(id, HALF_WIDTH / PPM, HALF_HEIGHT / PPM, {
-    isSensor: true,
+  // The body starts at the place of the transform.
+  useTransform().setPosition(START_X / PPM, START_Y / PPM);
+  const body = useDynamicBody({ gravityScale: 0, fixedRotation: true });
+  const hull = useBoxCollider({
+    w: (2 * HALF_WIDTH) / PPM,
+    h: (2 * HALF_HEIGHT) / PPM,
+    sensor: true,
     layer: "ship",
     mask: ["enemy", "enemyBullet"],
   });
@@ -58,11 +61,9 @@ export const Ship = defineActor(() => {
     html.mount(element);
     html.syncWorldPosition(START_X, START_Y);
   });
-  onDestroy(() => physics.removeBody(id));
 
-  onContact((contact) => {
-    if (!contact.started) return;
-    const other = hostiles.get(otherOf(id, contact));
+  hull.onEnter((entity) => {
+    const other = hostiles.get(entity);
     if (other?.alive !== true) return;
     other.crash();
     // Once the game is over a second hit counts for nothing: the lives never go below 0.
@@ -85,7 +86,7 @@ export const Ship = defineActor(() => {
     // Stop at the edges of the play field.
     const vx = (x <= HALF_WIDTH && move.x < 0) || (x >= WIDTH - HALF_WIDTH && move.x > 0) ? 0 : move.x * SPEED;
     const vy = (y <= HALF_HEIGHT && move.y < 0) || (y >= HEIGHT - HALF_HEIGHT && move.y > 0) ? 0 : move.y * SPEED;
-    physics.setLinearVelocity(id, vx / PPM, vy / PPM);
+    body.setVelocity(vx / PPM, vy / PPM);
     html.syncWorldPosition(x, y);
     if (element !== undefined) element.style.opacity = state.time < state.invulnerableUntil ? "0.45" : "1";
 

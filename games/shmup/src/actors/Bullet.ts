@@ -1,10 +1,9 @@
 import { defineActor, defineActorPool, onEnable, onRelease, onReset, onStart, useActorLookup, useEntityId, useSelf } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
-import { onContact, useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
+import { useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { PPM } from "../constants";
 import { CENTERED, shape } from "../dom";
-import { otherOf } from "../contact";
 import { Boss } from "./Boss";
 import { Enemy } from "./Enemy";
 
@@ -15,7 +14,7 @@ const HALF_HEIGHT = 8;
 
 /**
  * A bullet of the ship, taken from a pool. It starts at the place given to `pool.acquire(place)`, in metres. Dynamic body without gravity and a sensor collider:
- * it goes through enemies (no push) and physics2d reports the overlap as a contact.
+ * it goes through enemies (no push) and the `onEnter` of the collider reports the overlap.
  */
 export const Bullet = defineActor(() => {
   const id = useEntityId();
@@ -24,7 +23,7 @@ export const Bullet = defineActor(() => {
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   const body = useDynamicBody({ gravityScale: 0, fixedRotation: true });
-  useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, sensor: true, layer: "bullet", mask: ["enemy"] });
+  const box = useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, sensor: true, layer: "bullet", mask: ["enemy"] });
   let alive = false;
 
   /** Used by the first spawn and by every reuse: a pooled actor does not run its factory again. */
@@ -71,9 +70,9 @@ export const Bullet = defineActor(() => {
     html.setVisible(false);
   });
 
-  onContact((contact) => {
-    if (!alive || !contact.started) return;
-    const target = hostiles.get(otherOf(id, contact));
+  box.onEnter((other) => {
+    if (!alive) return;
+    const target = hostiles.get(other);
     if (target?.alive !== true) return;
     consume();
     target.damage(1);
