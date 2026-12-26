@@ -5,6 +5,7 @@ import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { beep } from "../audio";
 import { Run } from "../store";
+import { PX } from "../units";
 import { Player } from "./Player";
 
 const COIN =
@@ -26,7 +27,7 @@ export const Coin = defineActor((props: { x: number; y: number }) => {
   onUpdate(() => {
     const at = player.get()?.position();
     if (!at) return;
-    if (Math.abs(at.x - props.x) < 0.75 && Math.abs(at.y - props.y) < 0.85) {
+    if (Math.abs(at.x - props.x) < 0.75 * PX && Math.abs(at.y - props.y) < 0.85 * PX) {
       run.coins += 1;
       self.release();
       beep(900, 90);

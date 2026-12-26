@@ -1,4 +1,4 @@
-/** All sizes and positions are in metres, y points down. The player starts at (0, 0). */
+/** All sizes and positions are in metres (`layouts.ts` turns them into pixels), y points down. The player starts at (0, 0). */
 
 export interface BlockDef {
   /** Centre. */

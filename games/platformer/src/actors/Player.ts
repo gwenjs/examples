@@ -1,24 +1,19 @@
 import { emit } from "@gwenjs/core";
-import { defineActor, definePrefab, onStart, useActorLookup, useEntityId } from "@gwenjs/core/actor";
-import { onUpdate, useComponent } from "@gwenjs/core/system";
-import { Camera } from "@gwenjs/camera-core";
+import { defineActor, onStart, useEntityId, useTransform } from "@gwenjs/core/actor";
+import { onUpdate } from "@gwenjs/core/system";
 import { use2DCamera } from "@gwenjs/camera2d";
 import { Keys, useKeyboard } from "@gwenjs/input";
 import { useViewportManager } from "@gwenjs/renderer-core";
-import { useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d";
+import { useBoxCollider, useCharacterController, usePhysics2D } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { beep } from "../audio";
-import { CAMERA_Y, KILL_Y, PX } from "../units";
-import { Mover } from "./Mover";
+import { Groups } from "../groups";
+import { CAMERA_Y, GRAVITY, KILL_Y, PX } from "../units";
 
-/** Run speed, m/s. */
-const RUN = 6;
-/** Jump speed, m/s: with gravity 30 m/s² the apex is 2.4 m above the take-off. */
-const JUMP = 12;
-
-// The camera follows the `Camera` component of its target, not its transform: the player holds an
-// inactive one that carries the position to follow.
-const PlayerPrefab = definePrefab([{ def: Camera, defaults: { active: 0 } }]);
+/** Run speed, px/s. */
+const RUN = 6 * PX;
+/** Jump speed, px/s: with `GRAVITY` the apex is 2.4 m above the take-off. */
+const JUMP = 12 * PX;
 
 const FACE =
   '<svg width="50" height="50" viewBox="0 0 50 50">' +
@@ -28,25 +23,27 @@ const FACE =
   '<circle cx="19" cy="29" r="2.5" fill="#264653"/><circle cx="35" cy="29" r="2.5" fill="#264653"/>' +
   "</svg>";
 
-/** The hero: a small lantern-headed walker. A dynamic body, driven by the arrow keys and Space. */
-export const Player = defineActor(PlayerPrefab, () => {
+/** The hero: a small lantern-headed walker. A character controller, driven by the arrow keys and Space. */
+export const Player = defineActor(() => {
   const id = useEntityId();
   const physics = usePhysics2D();
   const keyboard = useKeyboard();
-  const camera = useComponent(Camera);
-  const movers = useActorLookup(Mover);
   const html = useHTML("world", String(id));
-  // A dynamic body is always created at (0, 0): the level is laid out around the player's start.
-  const body = useDynamicBody({ fixedRotation: true, layer: "player", mask: ["ground"] });
-  // One metre by one metre, with the two lower corners rounded by a ball. A square corner can catch on the side of a platform
-  // whose top is level with the ground: the player stopped there and fell, or not, by where it came (README, Frictions 12).
-  // The box takes the layer and the mask of the body, a ball needs them. Not `useSphereCollider`: it makes its own fixed body.
-  useBoxCollider({ w: 1, h: 0.9, offsetY: -0.05 });
-  for (const offsetX of [-0.4, 0.4]) physics.addBallCollider(id, 0.1, { offsetX, offsetY: 0.4, layer: "player", mask: ["ground"] });
+  // The camera needs a transform to follow, and the body makes its own only when the factory ends.
+  useTransform();
+  // It climbs no step: the hero has to jump onto a block.
+  const hero = useCharacterController({ stepHeight: 0, snapToGround: 0 });
+  useBoxCollider({ w: PX, h: PX, group: Groups.hero });
   // The first level spawns the player before `engine:init` declared the viewport "main": do it here.
   const viewports = useViewportManager();
   if (!viewports.get("main")) viewports.set("main", { x: 0, y: 0, width: 1, height: 1 });
-  use2DCamera({ follow: id, lerp: 0.15, position: { x: 0, y: CAMERA_Y } });
+  // Bounds with no height: the camera follows the hero sideways only.
+  use2DCamera({
+    follow: id,
+    lerp: 0.15,
+    position: { x: 0, y: CAMERA_Y },
+    bounds: { x: -100_000, y: CAMERA_Y, width: 200_000, height: 0 },
+  });
 
   let x = 0;
   let y = 0;
@@ -54,36 +51,26 @@ export const Player = defineActor(PlayerPrefab, () => {
 
   onStart(() => {
     html.mount(`<div data-player style="position:relative;left:-25px;top:-25px;width:50px;height:50px">${FACE}</div>`);
+    html.follow(id);
   });
 
-  onUpdate(() => {
+  onUpdate((dt) => {
     const at = physics.getPosition(id);
     if (!at) return;
     x = at.x;
     y = at.y;
 
-    // The platform under the feet, if it moves, carries the player.
-    const feet = physics.queryRect(x, y + 0.55, 0.4, 0.08, { mask: ["ground"] });
-    const grounded = feet.length > 0;
-    const carried = feet.map((entity) => movers.get(entity)?.velocity()).find((v) => v && (v.x !== 0 || v.y !== 0)) ?? { x: 0, y: 0 };
-
     const run = Number(keyboard.isPressed(Keys.ArrowRight)) - Number(keyboard.isPressed(Keys.ArrowLeft));
     const jump = keyboard.isPressed(Keys.Space) || keyboard.isPressed(Keys.ArrowUp);
-    let vy = body.velocity.y;
-    if (jump && grounded) {
-      vy = -JUMP;
-      beep(520, 70);
+    // Half of the gravity of a step before the move and half after: the body moves at the mean speed of the step.
+    const half = (GRAVITY * dt) / 2;
+    // In the air, from the real speed of the last step: a block over the head ends the jump.
+    let vy = (physics.getLinearVelocity(id)?.y ?? 0) + half;
+    if (hero.grounded) {
+      vy = jump ? -JUMP : 0;
+      if (jump) beep(520, 70);
     }
-    // Observed under load (2 of 40 and 2 of 80 runs): pushing into the step in mid-air, the player stopped there with its feet
-    // 15 px above the ground. Cause not confirmed (README Frictions 11): do not push while a wall is there.
-    const wall = run !== 0 && physics.queryRect(x + run * 0.55, y, 0.08, 0.45, { mask: ["ground"] }).length > 0;
-    body.setVelocity((wall ? 0 : run * RUN) + carried.x, vy);
-
-    // Observed: the transform of a dynamic body holds metres (README Frictions 8), so `html.follow` would
-    // draw the player 50 times too close to the origin: place the DOM element and the camera in pixels by hand.
-    html.syncWorldPosition(x * PX, y * PX);
-    camera.x = x * PX;
-    camera.y = CAMERA_Y;
+    hero.move({ x: run * RUN, y: vy + half }, dt);
 
     if (y > KILL_Y && !fallen) {
       fallen = true;

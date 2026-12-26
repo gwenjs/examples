@@ -6,21 +6,30 @@ import { Mover } from "../actors/Mover";
 import { PX } from "../units";
 import { level1, level2, level3, type LevelDef } from "./data";
 
-/**
- * Places every block, platform, coin and the flag of a level. `at` is in pixels, props in metres.
- * A platform is the exception: its body starts at the pose of its transform, so its `at` is in metres.
- * Every handle is returned, as the `refs` of the layout.
- */
+/** The level data in pixels. This is the only place that converts it. */
+function inPixels(level: LevelDef): Omit<LevelDef, "level"> {
+  const at = ({ x, y }: { x: number; y: number }) => ({ x: x * PX, y: y * PX });
+  const box = (def: { x: number; y: number; w: number; h: number }) => ({ ...at(def), w: def.w * PX, h: def.h * PX });
+  return {
+    blocks: level.blocks.map((def) => ({ ...def, ...box(def) })),
+    movers: level.movers.map((def) => ({ ...box(def), dx: def.dx * PX, dy: def.dy * PX, speed: def.speed * PX })),
+    coins: level.coins.map(at),
+    flag: at(level.flag),
+  };
+}
+
+/** Places every block, platform, coin and the flag of a level. Every handle is returned, as the `refs` of the layout. */
 function layoutOf(level: LevelDef) {
+  const { blocks, movers, coins, flag } = inPixels(level);
   return defineLayout(() => {
     const placed: Record<string, PlaceHandle<unknown>> = {};
     const add = (handle: PlaceHandle<unknown>): void => {
       placed[`p${Object.keys(placed).length}`] = handle;
     };
-    for (const block of level.blocks) add(placeActor(Block, { at: [block.x * PX, block.y * PX], props: block }));
-    for (const mover of level.movers) add(placeActor(Mover, { at: [mover.x, mover.y], props: mover }));
-    for (const coin of level.coins) add(placeActor(Coin, { at: [coin.x * PX, coin.y * PX], props: coin }));
-    add(placeActor(Flag, { at: [level.flag.x * PX, level.flag.y * PX], props: level.flag }));
+    for (const block of blocks) add(placeActor(Block, { at: [block.x, block.y], props: block }));
+    for (const mover of movers) add(placeActor(Mover, { at: [mover.x, mover.y], props: mover }));
+    for (const coin of coins) add(placeActor(Coin, { at: [coin.x, coin.y], props: coin }));
+    add(placeActor(Flag, { at: [flag.x, flag.y], props: flag }));
     return placed;
   });
 }
