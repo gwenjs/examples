@@ -189,6 +189,8 @@ declare global {
   interface Window {
     /** Centre of the moving platform relative to the centre of the step, in its first drawn frames, in pixels. */
     moverOffsets?: { x: number; y: number }[];
+    /** Draws one frame `milliseconds` after the last one. Resolves when the engine asks for the next frame. */
+    drawFrame?: (milliseconds: number) => Promise<void>;
   }
 }
 
@@ -494,6 +496,55 @@ test("the camera keeps the player on the screen", async ({ page }) => {
   const x = middle(await box(player));
   expect(x).toBeGreaterThan(0);
   expect(x).toBeLessThan(width);
+});
+
+test("the hero stays steady on the screen at 120 frames per second", async ({ page }) => {
+  // `page.clock` draws a frame every 16 ms. Here the test owns the frames and their time.
+  await page.addInitScript(() => {
+    let now = 0;
+    let last = 0;
+    const waiting = new Map<number, FrameRequestCallback>();
+    performance.now = () => now;
+    window.requestAnimationFrame = (callback) => {
+      waiting.set(++last, callback);
+      return last;
+    };
+    window.cancelAnimationFrame = (id) => void waiting.delete(id);
+    window.drawFrame = async (milliseconds) => {
+      now += milliseconds;
+      const callbacks = [...waiting.values()];
+      waiting.clear();
+      for (const callback of callbacks) callback(now);
+      while (waiting.size === 0) await new Promise((done) => setTimeout(done, 0));
+    };
+  });
+  await page.goto("/");
+  /** Draws `count` frames of 1/120 s. Returns the x of the hero on the screen after each one. */
+  const draw = (count: number): Promise<number[]> =>
+    page.evaluate(async (frames) => {
+      const seen: number[] = [];
+      for (let frame = 0; frame < frames; frame++) {
+        await window.drawFrame?.(1000 / 120);
+        seen.push(document.querySelector("[data-player]")?.getBoundingClientRect().x ?? Number.NaN);
+      }
+      return seen;
+    }, count);
+  await expect.poll(async () => (await draw(1)).every(Number.isFinite), { intervals: [0], timeout: 15_000 }).toBe(true);
+
+  // Left: 8 m of flat ground. After 100 frames, 5 m, the camera has the speed of the hero.
+  await page.keyboard.down("ArrowLeft");
+  try {
+    const [start = Number.NaN] = await draw(1);
+    const settled = (await draw(100)).at(-1) ?? Number.NaN;
+    const steady = await draw(30);
+    // It runs: the hero is ahead of the camera.
+    expect(start - settled).toBeGreaterThan(10);
+    // From one frame to the next, the hero does not go back and forth.
+    const moves = steady.slice(1).map((x, index) => Math.abs(x - (steady[index] ?? Number.NaN)));
+    expect(Math.max(...moves)).toBeLessThan(0.5);
+  } finally {
+    await page.keyboard.up("ArrowLeft");
+  }
 });
 
 test("a jump goes up 2.4 m and comes down 0.8 s later", async ({ page }) => {
