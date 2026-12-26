@@ -497,3 +497,90 @@ test("leaving and entering the game again leaves no actor of the first run", asy
   await expect(all("[data-hud-score]")).toHaveCount(1);
   await expect(all("[data-scene=game]")).toHaveCount(1);
 });
+
+/** An enemy shot that vanished next to the ship, which is how it hits: which life of its slot it was, and the lives before and after (0 once the HUD is gone). */
+interface ShotHit {
+  life: number;
+  /** Where the shot was last drawn, from the centre of the ship, in pixels. */
+  dx: number;
+  dy: number;
+  livesBefore: number;
+  lives: number;
+}
+
+declare global {
+  interface Window {
+    shotHits?: ShotHit[];
+  }
+}
+
+/** Records in the page, on every animation frame, each enemy shot that vanishes within reach of the ship. */
+async function recordShotHits(page: Page) {
+  await page.evaluate(() => {
+    const hits: ShotHit[] = [];
+    window.shotHits = hits;
+    const slots = new Map<Element, { life: number; x: number; y: number; shown: boolean }>();
+    const centre = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const livesNow = () => Number(document.querySelector("[data-hud-lives]")?.textContent ?? 0);
+    let ship = { x: 0, y: 0 };
+    let lives = livesNow();
+    const frame = () => {
+      const shipNow = document.querySelector("[data-ship]");
+      const now = livesNow();
+      const seen = new Set<Element>();
+      for (const element of document.querySelectorAll("[data-enemy-bullet]")) {
+        const key = element.parentElement;
+        if (key === null || !element.checkVisibility()) continue;
+        seen.add(key);
+        const at = centre(element);
+        const slot = slots.get(key);
+        if (slot === undefined) slots.set(key, { life: 1, ...at, shown: true });
+        else if (!slot.shown) Object.assign(slot, { life: slot.life + 1, ...at, shown: true });
+        else Object.assign(slot, at);
+      }
+      for (const slot of slots.values()) {
+        if (slot.shown && ![...seen].some((key) => slots.get(key) === slot)) {
+          slot.shown = false;
+          if (Math.abs(slot.x - ship.x) < 40 && Math.abs(slot.y - ship.y) < 40) {
+            hits.push({ life: slot.life, dx: slot.x - ship.x, dy: slot.y - ship.y, livesBefore: lives, lives: now });
+          }
+        }
+      }
+      if (shipNow !== null) ship = centre(shipNow);
+      lives = now;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
+}
+
+test("a reused enemy bullet that reaches the ship takes a life", async ({ page }) => {
+  test.setTimeout(120_000);
+  await startGameByFrame(page);
+  await recordShotHits(page);
+
+  // The ship parks in the column of the first shooter (x = 80) and never fires, so that shooter lives to fire down on it.
+  const FRAMES = 60_000 / FRAME;
+  let held = true;
+  await page.keyboard.down("ArrowLeft");
+  try {
+    for (let frame = 0; frame < FRAMES; frame += 1) {
+      const view = await page.evaluate(look);
+      if (view.result !== null) break;
+      if (held && (view.ship?.x ?? WIDTH) < 90) {
+        await page.keyboard.up("ArrowLeft");
+        held = false;
+      }
+      await page.clock.runFor(FRAME);
+    }
+  } finally {
+    await page.keyboard.up("ArrowLeft");
+  }
+
+  const hits = await page.evaluate(() => window.shotHits ?? []);
+  const reusedHit = hits.find((hit) => hit.life > 1 && hit.lives === hit.livesBefore - 1);
+  expect(reusedHit, JSON.stringify(hits)).toBeDefined();
+});
