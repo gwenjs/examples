@@ -7,6 +7,7 @@ import { useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d"
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, INVULNERABLE_SECONDS, PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
+import { Groups } from "../groups";
 import { actions } from "../input";
 import { Run } from "../state";
 import { Boss } from "./Boss";
@@ -49,8 +50,7 @@ export const Ship = defineActor(() => {
     w: (2 * HALF_WIDTH) / PPM,
     h: (2 * HALF_HEIGHT) / PPM,
     sensor: true,
-    layer: "ship",
-    mask: ["enemy", "enemyBullet"],
+    group: Groups.ship,
   });
 
   onStart(() => {

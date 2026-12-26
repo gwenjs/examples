@@ -1,9 +1,10 @@
 import { defineActor, defineActorPool, onRelease, onReset, onStart, useEntityId, useSelf, useTransform } from "@gwenjs/core/actor";
 import { onUpdate } from "@gwenjs/core/system";
+import { useBoxCollider, useKinematicBody } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
-import { useKinematicBox } from "../kinematic-box";
+import { Groups } from "../groups";
 
 /** A shot starts at the place given to `pool.acquire(props, place)`, in metres. */
 export interface EnemyBulletProps {
@@ -20,7 +21,8 @@ export const EnemyBullet = defineActor((props: EnemyBulletProps) => {
   const self = useSelf();
   const html = useHTML("world", String(id));
   const transform = useTransform();
-  const body = useKinematicBox({ halfWidth: RADIUS / PPM, halfHeight: RADIUS / PPM, layer: "enemyBullet", mask: ["ship"] });
+  const body = useKinematicBody();
+  useBoxCollider({ w: (2 * RADIUS) / PPM, h: (2 * RADIUS) / PPM, group: Groups.enemyBullet });
   // Read one by one, never the props object itself: the shooter changes it for its next shot.
   let { vx, vy } = props;
   let alive = false;
@@ -66,7 +68,7 @@ export const EnemyBullet = defineActor((props: EnemyBulletProps) => {
     if (y > HEIGHT + 20 || y < -20 || x < -20 || x > WIDTH + 20) retire();
   });
 
-  // Player bullets do not meet enemy bullets (collision layers): the ship only needs to know it is alive, and to crash it.
+  // Player bullets do not meet enemy bullets (collision groups): the ship only needs to know it is alive, and to crash it.
   return {
     get alive() {
       return alive;
