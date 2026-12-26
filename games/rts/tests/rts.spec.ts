@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { ENEMY_BASE, PLAYER_BASE } from "../src/state";
+import { ENEMY_BASE, PLAYER_BASE, VIEW, WORLD } from "../src/state";
 
 /** Credits shown at load (see README). */
 const START_CREDITS = 100;
@@ -288,4 +288,95 @@ test("both bases are drawn at their place in the world", async ({ page }) => {
   // The start view shows the world from (0, 0) at zoom 1: a client point is a world point.
   expect(await centre(page.locator("[data-rts-base='player']"))).toEqual(PLAYER_BASE);
   expect(await centre(page.locator("[data-rts-base='enemy']"))).toEqual(ENEMY_BASE);
+});
+
+declare global {
+  interface Window {
+    /** Draws one frame `milliseconds` after the last one. Resolves when the engine asks for the next frame. */
+    drawFrame?: (milliseconds: number) => Promise<void>;
+  }
+}
+
+/** Opens the game with the frames and their time owned by the test. */
+const openFrameByFrame = async (page: Page): Promise<void> => {
+  await page.addInitScript(() => {
+    let now = 0;
+    let last = 0;
+    const waiting = new Map<number, FrameRequestCallback>();
+    performance.now = () => now;
+    window.requestAnimationFrame = (callback) => {
+      waiting.set(++last, callback);
+      return last;
+    };
+    window.cancelAnimationFrame = (id) => void waiting.delete(id);
+    window.drawFrame = async (milliseconds) => {
+      now += milliseconds;
+      const callbacks = [...waiting.values()];
+      waiting.clear();
+      for (const callback of callbacks) callback(now);
+      while (waiting.size === 0) await new Promise((done) => setTimeout(done, 0));
+    };
+  });
+  await page.goto("/");
+  // The start view: the world is drawn before the camera has its place.
+  await expect.poll(async () => (await draw(page, 1))[0], { intervals: [0], timeout: 15_000 }).toEqual({ x: 0, y: 0, scale: 1 });
+};
+
+/** Where one frame draws the top left corner of the world on the screen, and its scale. */
+type View = Point & { scale: number };
+
+/** Turns the wheel by `notches`, down is positive, then draws `count` frames of 1/120 s. */
+const draw = (page: Page, count: number, notches = 0): Promise<View[]> =>
+  page.evaluate(
+    async ({ count, notches, width }) => {
+      // One event is one notch, whatever its size.
+      for (let i = 0; i < Math.abs(notches); i += 1) window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120 * Math.sign(notches) }));
+      const seen: { x: number; y: number; scale: number }[] = [];
+      for (let frame = 0; frame < count; frame += 1) {
+        await window.drawFrame?.(1000 / 120);
+        const at = document.querySelector("[data-rts-ground]")?.getBoundingClientRect();
+        seen.push({ x: at?.x ?? Number.NaN, y: at?.y ?? Number.NaN, scale: (at?.width ?? Number.NaN) / width });
+      }
+      return seen;
+    },
+    { count, notches, width: WORLD.w },
+  );
+
+test("a zoom out in a corner of the world keeps its edges on the edges of the screen at 120 frames per second", async ({ page }) => {
+  await openFrameByFrame(page);
+  // The start view is the top left corner of the world: the clamp moves the camera in the step that zooms out.
+  // This game has no fixed step (`engine.physicsHz`). With one, the frames between two steps must hold the edges too.
+  const seen = await draw(page, 12, 1);
+
+  expect(seen.at(-1)?.scale).toBeCloseTo(1 / 1.15, 3);
+  expect(seen.filter((at) => !(Math.hypot(at.x, at.y) <= 0.5))).toEqual([]);
+});
+
+test("a zoom away from the edges keeps the centre of the screen still at 120 frames per second", async ({ page }) => {
+  await openFrameByFrame(page);
+  await page.keyboard.down("d");
+  await page.keyboard.down("s");
+  try {
+    await draw(page, 120);
+  } finally {
+    await page.keyboard.up("d");
+    await page.keyboard.up("s");
+  }
+  const before = (await draw(page, 10)).at(-1);
+  if (!before) throw new Error("no frame was drawn");
+  // More than half a view from the corner: no clamp, even zoomed out.
+  expect(Math.max(before.x, before.y)).toBeLessThan(-400);
+  const centreOfView = { x: VIEW.w / 2, y: VIEW.h / 2 };
+  /** The place of the world that was at the centre, in pixels from the centre now. */
+  const offset = (at: View): number =>
+    Math.hypot(
+      at.x + ((centreOfView.x - before.x) / before.scale) * at.scale - centreOfView.x,
+      at.y + ((centreOfView.y - before.y) / before.scale) * at.scale - centreOfView.y,
+    );
+
+  const out = await draw(page, 12, 1);
+  expect(out.at(-1)?.scale).toBeCloseTo(1 / 1.15, 3);
+  const back = await draw(page, 12, -2);
+  expect(back.at(-1)?.scale).toBeCloseTo(1.15, 3);
+  expect([...out, ...back].filter((at) => !(offset(at) <= 0.5))).toEqual([]);
 });
