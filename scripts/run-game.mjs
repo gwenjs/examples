@@ -60,18 +60,24 @@ const pnpmVersion = capture("pnpm", ["--version"]);
 if (!pnpmVersion.startsWith("10.")) fail(`pnpm 10 is required (found ${pnpmVersion}). Put a pnpm 10 first on PATH (check with: which -a pnpm)`);
 
 // 1. The latest green push run of ci.yml on v1-alpha (never a pinned id), and its stack-tarballs artifact.
-const runId = capture("gh", [
+// The list is read without a status filter: the filtered list once answered an old run (05ba3d5), cause not confirmed.
+// The order of the list is not trusted: sort by creation date.
+const runs = JSON.parse(capture("gh", [
   "run", "list", "--repo", STACK_REPO, "--workflow", "ci.yml", "--branch", STACK_BRANCH,
-  "--event", "push", "--status", "success", "--limit", "1",
-  "--json", "databaseId", "--jq", ".[0].databaseId // empty",
-]);
-if (!runId) fail(`no green push run of ci.yml on ${STACK_BRANCH} in ${STACK_REPO}`);
+  "--event", "push", "--limit", "30",
+  "--json", "databaseId,headSha,status,conclusion,createdAt",
+]));
+const green = runs
+  .filter((entry) => entry.status === "completed" && entry.conclusion === "success")
+  .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+if (!green) fail(`no green push run of ci.yml on ${STACK_BRANCH} in ${STACK_REPO} among the last 30`);
+const runId = String(green.databaseId);
 const expired = capture("gh", [
   "api", `repos/${STACK_REPO}/actions/runs/${runId}/artifacts?name=stack-tarballs`,
   "--jq", '[.artifacts[] | select(.expired == false)] | length',
 ]);
 if (expired === "0") fail(`no unexpired stack-tarballs artifact on run ${runId} (kept 7 days): re-run ci.yml on ${STACK_BRANCH} in ${STACK_REPO}`);
-console.log(`run-game: stack run ${runId}`);
+console.log(`run-game: stack run ${runId} (${green.headSha.slice(0, 9)})`);
 
 mkdirSync(stack, { recursive: true });
 const stackDir = path.join(stack, "stack");
