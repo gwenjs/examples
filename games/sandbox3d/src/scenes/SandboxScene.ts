@@ -27,7 +27,7 @@ export const SandboxScene = defineScene("sandbox", () => {
   const thrown: EntityId[] = [];
 
   const spawnWall = (): void => {
-    for (const cell of wallCells()) blocks.spawn(cell);
+    for (const cell of wallCells()) blocks.spawn({ row: cell.row }, { at: [cell.x, cell.y, cell.z] });
   };
 
   useSystem(FeedbackSystem());
@@ -41,7 +41,7 @@ export const SandboxScene = defineScene("sandbox", () => {
         thrown.length = 0;
       },
       throwBall: (shot) => {
-        thrown.push(balls.spawn(shot));
+        thrown.push(balls.spawn({ velocity: shot.velocity }, { at: [shot.origin.x, shot.origin.y, shot.origin.z] }));
         while (thrown.length > MAX_BALLS) {
           const oldest = thrown.shift();
           if (oldest !== undefined) balls.despawn(oldest);
@@ -49,7 +49,7 @@ export const SandboxScene = defineScene("sandbox", () => {
       },
       breakBlock: ({ blockId, row, position, rotation, shards }) => {
         blocks.despawn(blockId);
-        for (const { shard, velocity } of shards) fragments.spawn({ shard, row, position, rotation, velocity });
+        for (const { shard, velocity } of shards) fragments.spawn({ shard, row, rotation, velocity }, { at: [position.x, position.y, position.z] });
       },
       setOrbit: (on) => stage.get()?.orbit(on),
     }),

@@ -1,4 +1,4 @@
-import { defineActor, definePrefab } from "@gwenjs/core/actor";
+import { defineActor, useTransform3D } from "@gwenjs/core/actor";
 import { useConvexCollider, useDynamicBody } from "@gwenjs/physics3d";
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "@gwenjs/renderer-three/three";
 import type { Shard } from "../fracture";
@@ -9,18 +9,15 @@ export interface FragmentProps {
   shard: Shard;
   /** Wall row of the block it came from: gives the colour. */
   row: number;
-  position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number; w: number };
   velocity: { x: number; y: number; z: number };
 }
 
-const FragmentPrefab = definePrefab([], {
-  init: ({ position, rotation }: Pick<FragmentProps, "position" | "rotation">, set) =>
-    set.at3d(position.x, position.y, position.z, rotation),
-});
-
 /** One piece of a broken block. The body sits on the block centre, the shard keeps its block-local corners. */
-export const Fragment = defineActor(FragmentPrefab, (props: FragmentProps) => {
+export const Fragment = defineActor((props: FragmentProps) => {
+  // `at` has no rotation. The body starts at the pose of the node, read when the factory ends: set it before.
+  const { x, y, z, w } = props.rotation;
+  useTransform3D().setRotation(x, y, z, w);
   useDynamicBody({
     // Same density as the block (mass 1 for 1 m3), but never a feather.
     mass: Math.max(0.05, props.shard.volume),
