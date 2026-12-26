@@ -5,6 +5,7 @@ import { onUpdate } from "@gwenjs/core/system";
 import { useHTML } from "@gwenjs/renderer-html";
 import { beep } from "../audio";
 import { Run } from "../store";
+import { PX } from "../units";
 import { Player } from "./Player";
 
 /** The pole is 3.5 m high: a jump that passes it counts. */
@@ -28,7 +29,7 @@ export const Flag = defineActor((props: { x: number; y: number }) => {
   onUpdate(() => {
     const at = player.get()?.position();
     if (!at || reached) return;
-    if (Math.abs(at.x - props.x) < 0.75 && Math.abs(at.y - props.y) < 2.25) {
+    if (Math.abs(at.x - props.x) < 0.75 * PX && Math.abs(at.y - props.y) < 2.25 * PX) {
       reached = true;
       beep(660, 120);
       beep(990, 240);
