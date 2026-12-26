@@ -254,13 +254,12 @@ async function playUntil(page: Page, done: () => Promise<boolean>, timeout: numb
     .toBe(true);
 }
 
-/** Runs to level 2, waits `late` frames once the platform is near, walks onto it and rides it. */
-async function rideThePlatform(page: Page, late: number): Promise<void> {
+const HALF_PLATFORM = 75;
+const HALF_PLAYER = 25;
+
+/** Runs to level 2, waits `late` frames once the platform is near and walks onto it. The keys are up when it returns. */
+async function boardThePlatform(page: Page, late: number): Promise<() => Promise<Scan | null>> {
   test.setTimeout(120_000);
-  const HALF_PLATFORM = 75;
-  const HALF_PLAYER = 25;
-  // Over one second the platform moves 2 m, 100 px: a player carried with it moves at least this far from where it stood.
-  const CARRIED = 40;
   /** Where to start a jump or a stop, from the edge of a slab, in pixels. */
   const EDGE = 30;
   // In real time, a look that comes late releases the key too late: the player runs off the slab.
@@ -291,7 +290,6 @@ async function rideThePlatform(page: Page, late: number): Promise<void> {
       const slabs = [...document.querySelectorAll('[data-block="ground"]')].map(rect).sort((a, b) => a.x - b.x);
       return player && mover && step ? { player: rect(player), mover: rect(mover), step: rect(step), slabs } : null;
     });
-  const middle = (at: Box): number => at.x + at.width / 2;
 
   // Level 1 is run with the keys held. On level 2 the keys are driven by what is on the page: jump the first gap,
   // stop at the end of the second slab, step onto the platform when it comes back, stop on it.
@@ -339,6 +337,16 @@ async function rideThePlatform(page: Page, late: number): Promise<void> {
   } finally {
     for (const key of held) await page.keyboard.up(key);
   }
+  return scan;
+}
+
+const middle = (at: Box): number => at.x + at.width / 2;
+
+/** Walks onto the platform of level 2 and rides it. */
+async function rideThePlatform(page: Page, late: number): Promise<void> {
+  // Over one second the platform moves 2 m, 100 px: a player carried with it moves at least this far from where it stood.
+  const CARRIED = 40;
+  const scan = await boardThePlatform(page, late);
 
   // The keys are up. The platform goes on: the player goes with it, and stays on it. A player left behind falls and
   // the level starts again: the page then has no player on a platform, which reads as no move.
@@ -365,6 +373,153 @@ test("a moving platform carries the player that stands on it", ({ page }) => rid
 // Where the player meets the side of the platform depends on the frame it starts to walk. With square corners it caught there
 // for about half of the first 30 frames, this one included, and fell.
 test("the player does not catch on the side of a moving platform", ({ page }) => rideThePlatform(page, 5));
+
+test("the player jumps from the moving platform it stands on", async ({ page }) => {
+  const scan = await boardThePlatform(page, 0);
+  const standing = await scan();
+  if (!standing) throw new Error("the page has no platform");
+  // One key press. The jump is 2.4 m high: 2 m is above any step or bounce.
+  await page.keyboard.down("Space");
+  try {
+    await playUntil(
+      page,
+      async () => {
+        const seen = await scan();
+        return seen !== null && standing.player.y - seen.player.y > 2 * PLATFORM_HEIGHT;
+      },
+      10_000,
+    );
+  } finally {
+    await page.keyboard.up("Space");
+  }
+});
+
+type Point = { x: number; y: number };
+/** The hero and the moving platforms of the level, left to right: centres, in the metres of the level data. The time is that of the page. */
+type Pose = Point & { level: string; movers: Point[]; seconds: number };
+
+/** `null` while a level loads. The first slab of every level starts at x = -8, with its centre at y = 1. */
+const readPose = (page: Page): Promise<Pose | null> =>
+  page.evaluate((pixels) => {
+    const slab = document.querySelector('[data-block="ground"]')?.getBoundingClientRect();
+    const player = document.querySelector("[data-player]")?.getBoundingClientRect();
+    const level = document.querySelector("[data-hud-level]")?.textContent;
+    if (!slab || !player || !level) return null;
+    const metres = (at: DOMRect) => ({
+      x: (at.x + at.width / 2 - slab.x) / pixels - 8,
+      y: (at.y + at.height / 2 - slab.y - slab.height / 2) / pixels + 1,
+    });
+    const movers = [...document.querySelectorAll('[data-block="mover"]')].map((node) => metres(node.getBoundingClientRect()));
+    return { level, ...metres(player), movers: movers.sort((a, b) => a.x - b.x), seconds: performance.now() / 1000 };
+  }, PLATFORM_HEIGHT);
+
+test("a block over the head ends the jump", async ({ page }) => {
+  const RIGHT = "ArrowRight";
+  await boardThePlatform(page, 0);
+  /** Holds `keys` until `done`, one frame at a time. Returns the pose of every frame. */
+  const hold = async (keys: string[], done: (at: Pose) => boolean): Promise<Pose[]> => {
+    const seen: Pose[] = [];
+    for (const key of keys) await page.keyboard.down(key);
+    try {
+      const look = async (): Promise<boolean> => {
+        const at = await readPose(page);
+        if (at) seen.push(at);
+        return at !== null && done(at);
+      };
+      await playUntil(page, look, 30_000);
+    } finally {
+      for (const key of keys) await page.keyboard.up(key);
+      // The game sees the release: a key let go and pressed again in one frame counts as up.
+      await page.clock.runFor(16);
+    }
+    return seen;
+  };
+  const bridge = (at: Pose): number => at.movers[0]?.x ?? Number.NaN;
+  const lift = (at: Pose): Point => at.movers[1] ?? { x: Number.NaN, y: Number.NaN };
+
+  // Level 2: off the platform at the end of its trip, and to the flag.
+  await hold([], (at) => bridge(at) > 32.8);
+  await hold([RIGHT, "Space"], (at) => at.level === "Level 3");
+  // Level 3: over the gap and the step to the end of the slab, onto the bridge, off it, onto the lift.
+  await hold([RIGHT], (at) => at.x > 7.2);
+  await hold([RIGHT, "Space"], (at) => at.x > 19);
+  await hold([RIGHT], (at) => at.x > 21.2);
+  await hold([], (at) => bridge(at) < 25.2);
+  await hold([RIGHT, "Space"], (at) => at.x > bridge(at) - 0.3);
+  await hold([], (at) => bridge(at) > 29.8);
+  await hold([RIGHT, "Space"], (at) => at.x > 34);
+  await hold([RIGHT], (at) => at.x > 40.2);
+  await hold([], (at) => lift(at).y > 0.4);
+  await hold([RIGHT, "Space"], (at) => at.x > lift(at).x - 0.3);
+  // To the right end of the lift. The ledge starts at x = 47, its underside is at y = -2.
+  await hold([RIGHT], (at) => at.x > 45.6);
+  await hold([], (at) => lift(at).y < -1);
+  await hold([], (at) => lift(at).y > 0.6);
+
+  // Up under the ledge, and back over the lift on the way down.
+  const up = await hold([RIGHT, "Space"], (at) => at.x > 46.6);
+  const back = await hold(["ArrowLeft"], (at) => at.x < 45.4);
+  const onLift = (at: Pose): boolean => Math.abs(lift(at).y - 0.75 - at.y) < 0.1;
+  const down = await hold([], onLift);
+  const flight = [...up, ...back, ...down];
+  const top = Math.min(...flight.map((at) => at.y));
+  // The hero is 1 m high: its centre stops half a metre under the ledge.
+  expect(Math.abs(top - -1.5)).toBeLessThan(0.05);
+  // From the block to the lift it falls with no speed at the start: height = g t² / 2, g = 30 m/s².
+  const hit = flight.findIndex((at) => at.y < top + 0.03);
+  const fall = flight.slice(hit);
+  const [first] = fall;
+  const landing = fall.find(onLift);
+  if (!first || !landing) throw new Error("the hero never landed");
+  expect(Math.abs(landing.seconds - first.seconds - Math.sqrt((2 * (landing.y - top)) / 30))).toBeLessThan(0.07);
+});
+
+test("the camera keeps the player on the screen", async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
+  await page.goto("/");
+  const player = page.locator("[data-player]");
+  await playUntil(page, async () => (await player.count()) > 0, 15_000);
+  const width = page.viewportSize()?.width ?? 0;
+
+  // Four seconds to the right with jumps: the player goes about 24 m, 1200 px, more than half a screen from the start.
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("Space");
+  try {
+    await page.clock.runFor(4_000);
+  } finally {
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
+  }
+  const x = middle(await box(player));
+  expect(x).toBeGreaterThan(0);
+  expect(x).toBeLessThan(width);
+});
+
+test("a jump goes up 2.4 m and comes down 0.8 s later", async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
+  await page.goto("/");
+  const player = page.locator("[data-player]");
+  await playUntil(page, async () => (await player.count()) > 0, 15_000);
+  await page.clock.runFor(500); // At rest on the ground.
+  // Against the ground and not on the screen: the camera may move.
+  const ground = page.locator('[data-block="ground"]');
+  const feet = async (): Promise<number> => (await box(ground)).y - (await box(player)).y - HALF_PLAYER * 2;
+
+  await page.keyboard.down("Space");
+  const heights: number[] = [];
+  for (let frame = 0; frame < 70; frame++) {
+    await page.clock.runFor(16);
+    const height = await feet();
+    if (height > PLATFORM_HEIGHT) await page.keyboard.up("Space");
+    heights.push(height);
+  }
+  // JUMP² / 2g = 2.4 m, 2 JUMP / g = 0.8 s: a tolerance of 4 cm, and of 3 frames.
+  expect(Math.abs(Math.max(...heights) - 2.4 * PLATFORM_HEIGHT)).toBeLessThan(2);
+  expect(Math.abs(heights.filter((height) => height > 1).length - 50)).toBeLessThanOrEqual(3);
+  expect(Math.abs(heights.at(-1) ?? Number.NaN)).toBeLessThan(1);
+});
 
 test("a restart after a fall gives back the coins the level started with", async ({ page }) => {
   test.setTimeout(120_000);

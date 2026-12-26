@@ -24,3 +24,14 @@ test("no actor is defined with an empty prefab", () => {
 test("no module keeps a Map or a Set of actors", () => {
   expect(lines().filter((line) => /\bnew (Map|Set|WeakMap|WeakSet)\b/.test(line))).toEqual([]);
 });
+
+test("no addBoxCollider, layer or mask in src", () => {
+  expect(lines().filter((line) => /\baddBoxCollider\b|\b(layer|mask):/.test(line))).toEqual([]);
+  // The same in the config: who touches whom is in `src/groups.ts`, `physics2d()` names no layer.
+  const config = readFileSync(new URL("../gwen.config.ts", import.meta.url), "utf8");
+  expect(/\bphysics2d\(\{[^)]*\}\)/.exec(config)?.[0]).not.toContain("layers");
+});
+
+test("no foot rectangle: no queryRect in src", () => {
+  expect(lines().filter((line) => /\bqueryRect\b/.test(line))).toEqual([]);
+});
