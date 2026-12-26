@@ -498,53 +498,104 @@ test("the camera keeps the player on the screen", async ({ page }) => {
   expect(x).toBeLessThan(width);
 });
 
-test("the hero stays steady on the screen at 120 frames per second", async ({ page }) => {
-  // `page.clock` draws a frame every 16 ms. Here the test owns the frames and their time.
-  await page.addInitScript(() => {
-    let now = 0;
-    let last = 0;
-    const waiting = new Map<number, FrameRequestCallback>();
-    performance.now = () => now;
-    window.requestAnimationFrame = (callback) => {
-      waiting.set(++last, callback);
-      return last;
-    };
-    window.cancelAnimationFrame = (id) => void waiting.delete(id);
-    window.drawFrame = async (milliseconds) => {
-      now += milliseconds;
-      const callbacks = [...waiting.values()];
-      waiting.clear();
-      for (const callback of callbacks) callback(now);
-      while (waiting.size === 0) await new Promise((done) => setTimeout(done, 0));
-    };
-  });
-  await page.goto("/");
-  /** Draws `count` frames of 1/120 s. Returns the x of the hero on the screen after each one. */
-  const draw = (count: number): Promise<number[]> =>
-    page.evaluate(async (frames) => {
-      const seen: number[] = [];
-      for (let frame = 0; frame < frames; frame++) {
-        await window.drawFrame?.(1000 / 120);
-        seen.push(document.querySelector("[data-player]")?.getBoundingClientRect().x ?? Number.NaN);
-      }
-      return seen;
-    }, count);
-  await expect.poll(async () => (await draw(1)).every(Number.isFinite), { intervals: [0], timeout: 15_000 }).toBe(true);
+/**
+ * `page.clock` draws a frame every 16 ms. After this, the test owns the frames and their time. Runs in the page, as an init
+ * script or in the middle of a game.
+ */
+function takeTheFrames(): void {
+  let now = performance.now();
+  let last = 0;
+  const waiting = new Map<number, FrameRequestCallback>();
+  performance.now = () => now;
+  window.requestAnimationFrame = (callback) => {
+    waiting.set(++last, callback);
+    return last;
+  };
+  window.cancelAnimationFrame = (id) => void waiting.delete(id);
+  // Not a timer: `page.clock` stops them.
+  const { port1, port2 } = new MessageChannel();
+  const turn = (): Promise<void> =>
+    new Promise((done) => {
+      port1.onmessage = () => done();
+      port2.postMessage(null);
+    });
+  window.drawFrame = async (milliseconds) => {
+    now += milliseconds;
+    const callbacks = [...waiting.values()];
+    waiting.clear();
+    for (const callback of callbacks) callback(now);
+    while (waiting.size === 0) await turn();
+  };
+}
 
-  // Left: 8 m of flat ground. After 100 frames, 5 m, the camera has the speed of the hero.
+/** What one frame shows: x on the screen, in pixels. */
+type Frame = { hero: number; block: number; mover: number };
+
+/** Draws `count` frames of 1/120 s. Returns the hero, the first slab of ground and the first moving platform after each one. */
+const draw = (page: Page, count: number): Promise<Frame[]> =>
+  page.evaluate(async (frames) => {
+    const x = (selector: string): number => document.querySelector(selector)?.getBoundingClientRect().x ?? Number.NaN;
+    const seen: Frame[] = [];
+    for (let frame = 0; frame < frames; frame++) {
+      await window.drawFrame?.(1000 / 120);
+      seen.push({ hero: x("[data-player]"), block: x('[data-block="ground"]'), mover: x('[data-block="mover"]') });
+    }
+    return seen;
+  }, count);
+
+/** How far each value is from the one before. */
+const steps = (values: number[]): number[] => values.slice(1).map((x, index) => x - (values[index] ?? Number.NaN));
+
+/** Runs left on the 8 m of flat ground of level 1. Returns the frame it starts from, and 30 frames once the camera has its speed. */
+async function runLeft(page: Page): Promise<{ start: Frame; steady: Frame[] }> {
+  await page.addInitScript(takeTheFrames);
+  await page.goto("/");
+  await expect
+    .poll(async () => (await draw(page, 1)).every((frame) => Number.isFinite(frame.hero)), { intervals: [0], timeout: 15_000 })
+    .toBe(true);
   await page.keyboard.down("ArrowLeft");
   try {
-    const [start = Number.NaN] = await draw(1);
-    const settled = (await draw(100)).at(-1) ?? Number.NaN;
-    const steady = await draw(30);
-    // It runs: the hero is ahead of the camera.
-    expect(start - settled).toBeGreaterThan(10);
-    // From one frame to the next, the hero does not go back and forth.
-    const moves = steady.slice(1).map((x, index) => Math.abs(x - (steady[index] ?? Number.NaN)));
-    expect(Math.max(...moves)).toBeLessThan(0.5);
+    const [start] = await draw(page, 1);
+    if (!start) throw new Error("no frame was drawn");
+    // 100 frames, 5 m: the camera has the speed of the hero.
+    await draw(page, 100);
+    return { start, steady: await draw(page, 30) };
   } finally {
     await page.keyboard.up("ArrowLeft");
   }
+}
+
+test("the hero stays steady on the screen at 120 frames per second", async ({ page }) => {
+  const { start, steady } = await runLeft(page);
+  // It runs: the hero is ahead of the camera.
+  expect(start.hero - (steady[0]?.hero ?? Number.NaN)).toBeGreaterThan(10);
+  // From one frame to the next, the hero does not go back and forth.
+  const moves = steps(steady.map((frame) => frame.hero)).map(Math.abs);
+  expect(Math.max(...moves)).toBeLessThan(0.5);
+});
+
+test("a block that does not move crosses the screen by even moves at 120 frames per second", async ({ page }) => {
+  const { steady } = await runLeft(page);
+  // 6 m/s to the left: the block goes 300 px/s to the right, 2.5 px at each frame. Not 0, then 5.
+  const moves = steps(steady.map((frame) => frame.block));
+  expect(moves).toHaveLength(29);
+  expect(moves.filter((move) => Math.abs(move - 2.5) > 0.5)).toEqual([]);
+});
+
+test("the hero does not shake against the platform that carries it at 120 frames per second", async ({ page }) => {
+  await boardThePlatform(page, 0);
+  // The trip goes from x = 28 to x = 33. From 29 on, half a second is far from both ends.
+  await playUntil(page, async () => ((await readPose(page))?.movers[0]?.x ?? Number.NaN) > 29, 10_000);
+  await page.evaluate(takeTheFrames);
+  await page.clock.runFor(16); // The frame already asked for: the game asks the test for the next one.
+  await draw(page, 30);
+  const seen = await draw(page, 30);
+
+  // It rides: the platform goes 2 m/s, 25 px in 30 frames.
+  const travelled = (at: Frame | undefined): number => (at ? at.mover - at.block : Number.NaN);
+  expect(travelled(seen.at(-1)) - travelled(seen[0])).toBeGreaterThan(20);
+  const offsets = seen.map((frame) => frame.hero - frame.mover);
+  expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThan(0.5);
 });
 
 test("a jump goes up 2.4 m and comes down 0.8 s later", async ({ page }) => {
