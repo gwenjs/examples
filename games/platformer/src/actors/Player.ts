@@ -51,7 +51,6 @@ export const Player = defineActor(() => {
 
   onStart(() => {
     html.mount(`<div data-player style="position:relative;left:-25px;top:-25px;width:50px;height:50px">${FACE}</div>`);
-    html.follow(id);
   });
 
   onUpdate((dt) => {
@@ -59,6 +58,8 @@ export const Player = defineActor(() => {
     if (!at) return;
     x = at.x;
     y = at.y;
+    // Not `html.follow`: it draws between two steps, the camera does not, and the hero shakes above 60 Hz (README Frictions 15).
+    html.syncWorldPosition(x, y);
 
     const run = Number(keyboard.isPressed(Keys.ArrowRight)) - Number(keyboard.isPressed(Keys.ArrowLeft));
     const jump = keyboard.isPressed(Keys.Space) || keyboard.isPressed(Keys.ArrowUp);
