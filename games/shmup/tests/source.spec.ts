@@ -37,3 +37,16 @@ test("the state of a run is a scene store, with no reset by hand", () => {
   expect(filesMatching(/\bresetRun\b/)).toEqual([]);
   expect(filesMatching(/defineStore\([^]*scope: "scene"/)).toEqual(["state.ts"]);
 });
+
+test("no addBoxCollider, layer or mask in src", () => {
+  expect(filesMatching(/\baddBoxCollider\b|\blayer:|\bmask:/)).toEqual([]);
+});
+
+test("kinematic-box.ts is gone", () => {
+  expect(existsSync(`${SRC}kinematic-box.ts`)).toBe(false);
+});
+
+test("the config gives no layers to physics2d", () => {
+  const config = readFileSync(fileURLToPath(new URL("../gwen.config.ts", import.meta.url)), "utf8");
+  expect(config).not.toMatch(/physics2d\([^)]*\blayers\b/);
+});
