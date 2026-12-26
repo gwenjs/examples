@@ -1,11 +1,12 @@
-import { defineActor, onDestroy, onStart, useActorPool, useEntityId } from "@gwenjs/core/actor";
+import { defineActor, onStart, useActorPool, useEntityId } from "@gwenjs/core/actor";
 import { emit } from "@gwenjs/core";
 import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
-import { useKinematicBody, usePhysics2D } from "@gwenjs/physics2d";
+import { useBoxCollider, useKinematicBody } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { PPM, WIDTH } from "../constants";
 import { CENTERED, shape } from "../dom";
+import { Groups } from "../groups";
 import { Run } from "../state";
 import { EnemyBulletPool, type EnemyBulletProps } from "./EnemyBullet";
 
@@ -27,9 +28,8 @@ export const Boss = defineActor(() => {
   const bullets = useActorPool(EnemyBulletPool);
   const state = useStore(Run);
   const html = useHTML("world", String(id));
-  const physics = usePhysics2D();
   const body = useKinematicBody();
-  physics.addBoxCollider(id, HALF_WIDTH / PPM, HALF_HEIGHT / PPM, { layer: "enemy", mask: ["bullet", "ship"] });
+  useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, group: Groups.enemy });
   let alive = true;
   let hp = BOSS_HP;
   let age = 0;
@@ -48,9 +48,6 @@ export const Boss = defineActor(() => {
         [bar],
       ),
     );
-  });
-  onDestroy(() => {
-    physics.removeBody(id);
   });
 
   onUpdate((dt) => {

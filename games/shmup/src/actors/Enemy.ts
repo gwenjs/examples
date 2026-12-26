@@ -2,10 +2,11 @@ import { defineActor, defineActorPool, onRelease, onReset, onStart, useActorPool
 import { emit } from "@gwenjs/core";
 import { useStore } from "@gwenjs/core/store";
 import { onUpdate } from "@gwenjs/core/system";
+import { useBoxCollider, useKinematicBody } from "@gwenjs/physics2d";
 import { useHTML } from "@gwenjs/renderer-html";
 import { HEIGHT, PPM } from "../constants";
 import { CENTERED, shape } from "../dom";
-import { useKinematicBox } from "../kinematic-box";
+import { Groups } from "../groups";
 import { Run } from "../state";
 import { EnemyBulletPool, type EnemyBulletProps } from "./EnemyBullet";
 
@@ -39,7 +40,8 @@ export const Enemy = defineActor((props: EnemyProps) => {
   const bullets = useActorPool(EnemyBulletPool);
   const state = useStore(Run);
   const transform = useTransform();
-  const body = useKinematicBox({ halfWidth: HALF / PPM, halfHeight: HALF / PPM, layer: "enemy", mask: ["bullet", "ship"] });
+  const body = useKinematicBody();
+  useBoxCollider({ w: (2 * HALF) / PPM, h: (2 * HALF) / PPM, group: Groups.enemy });
   // Read one by one, never the props object itself: the wave director changes it for the next enemy.
   let { kind, points, speed } = props;
   let alive = false;

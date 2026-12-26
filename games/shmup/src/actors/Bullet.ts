@@ -4,6 +4,7 @@ import { useBoxCollider, useDynamicBody, usePhysics2D } from "@gwenjs/physics2d"
 import { useHTML } from "@gwenjs/renderer-html";
 import { PPM } from "../constants";
 import { CENTERED, shape } from "../dom";
+import { Groups } from "../groups";
 import { Boss } from "./Boss";
 import { Enemy } from "./Enemy";
 
@@ -23,7 +24,7 @@ export const Bullet = defineActor(() => {
   const html = useHTML("world", String(id));
   const physics = usePhysics2D();
   const body = useDynamicBody({ gravityScale: 0, fixedRotation: true });
-  const box = useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, sensor: true, layer: "bullet", mask: ["enemy"] });
+  const box = useBoxCollider({ w: (2 * HALF_WIDTH) / PPM, h: (2 * HALF_HEIGHT) / PPM, sensor: true, group: Groups.bullet });
   let alive = false;
 
   /** Used by the first spawn and by every reuse: a pooled actor does not run its factory again. */
