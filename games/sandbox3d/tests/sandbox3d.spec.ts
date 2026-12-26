@@ -334,4 +334,20 @@ test("the fragments start at the place of the broken block, turned by the hit", 
   // Measured: 0.13 for this hit. A piece that starts with no rotation has 0.
   const unturned = starts.filter((start) => Math.hypot(start.q.x, start.q.y, start.q.z) < 0.01);
   expect(unturned).toEqual([]);
+
+  // The place: in x and y the block has hardly moved between its last drawn pose and the break (measured 0.06 and 0.04 m),
+  // and the ball (thrown along -z) pushed it on in z (measured -0.65 m).
+  const lastBlock = tracks.find((track) => track.kind === "block" && !track.live)?.last;
+  const ball = tracks.find((track) => track.kind === "ball")?.last;
+  if (!lastBlock || !ball) throw new Error("no broken block or no ball was drawn");
+  const misplaced = starts.filter(
+    (start) => Math.abs(start.x - lastBlock.x) > 0.25 || Math.abs(start.y - lastBlock.y) > 0.25 || start.z - lastBlock.z > 0 || start.z - lastBlock.z < -1.5,
+  );
+  expect(misplaced).toEqual([]);
+  // The turn: a push along -z at a point (rx, ry) off the centre turns the block about (-ry, rx, 0). Measured: x -0.13, y 0.145, z -0.03.
+  const [rx, ry] = [ball.x - lastBlock.x, ball.y - lastBlock.y];
+  const wrongTurn = starts.filter(
+    ({ q }) => Math.sign(q.x) !== -Math.sign(ry) || Math.sign(q.y) !== Math.sign(rx) || Math.abs(q.z) > 0.5 * Math.hypot(q.x, q.y),
+  );
+  expect(wrongTurn).toEqual([]);
 });
