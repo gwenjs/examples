@@ -25,8 +25,9 @@ export const Mover = defineActor((props: MoverDef) => {
         `box-sizing:border-box;width:${w}px;height:${h}px;border-radius:6px;` +
         `background:repeating-linear-gradient(90deg,#f4a261 0 12px,#e76f51 12px 24px)"></div>`,
     );
-    // The first `onUpdate` comes one frame after the element is drawn.
+    // `follow` writes the place one frame later: until then the element is at (0, 0).
     html.syncWorldPosition(props.x, props.y);
+    html.follow(id);
   });
   onUpdate(() => {
     const at = physics.getPosition(id);
@@ -36,6 +37,5 @@ export const Mover = defineActor((props: MoverDef) => {
     if (travelled >= length) direction = -1;
     else if (travelled <= 0) direction = 1;
     body.setVelocity(ux * props.speed * direction, uy * props.speed * direction);
-    html.syncWorldPosition(at.x, at.y);
   });
 });
