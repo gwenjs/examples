@@ -1,4 +1,4 @@
-// node --test scripts/
+// node --test scripts/*.test.mjs
 // Runs a copy of the REAL script as a child process, with fake `gh` and `pnpm` first on PATH, in a temp folder.
 // The copy writes its .stack/ in that folder, never in the repo of the developer.
 import { spawnSync } from "node:child_process";
@@ -18,6 +18,11 @@ const OLD_FILTERED = "51531668423";
 const fakeGh = `#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "run" && args[1] === "list") {
+  const has = (flag, value) => args[args.indexOf(flag) + 1] === value;
+  if (!has("--repo", "gwenjs/gwen") || !has("--workflow", "ci.yml") || !has("--branch", "v1-alpha") || !has("--event", "push")) {
+    process.stderr.write("fake gh: unexpected run list: " + args.join(" ") + "\\n");
+    process.exit(2);
+  }
   if (args.includes("--status")) process.stdout.write("${OLD_FILTERED}\\n");
   else process.stdout.write(process.env.FAKE_RUNS);
 } else if (args[0] === "api") {
