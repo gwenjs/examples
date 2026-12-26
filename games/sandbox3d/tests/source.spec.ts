@@ -17,11 +17,6 @@ function lines(keep: (file: string) => boolean = () => true): string[] {
     );
 }
 
-test("no actor is defined with an empty prefab", () => {
-  // A 3D prefab keeps its `init: set.at3d(...)`: it is not empty.
-  expect(lines().filter((line) => line.includes("definePrefab([])"))).toEqual([]);
-});
-
 test("no actor has an empty prefab", () => {
   // `definePrefab([], { init })` only places the actor: the place is `spawn(props, { at })`.
   expect(lines().filter((line) => /definePrefab\(\s*\[\s*\]/.test(line))).toEqual([]);
