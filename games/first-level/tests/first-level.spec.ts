@@ -369,6 +369,24 @@ test("the hero that touches the enemy from the side goes back to the start and t
   expect(errors).toEqual([]);
 });
 
+test("a hero sent back is the same element, on the page at every frame", async ({ page }) => {
+  const first = await open(page);
+  const start = middle(must(first.hero, "hero"));
+  await page.evaluate(() => document.querySelector("[data-hero]")?.setAttribute("data-mark", "first"));
+  const marked = (): Promise<number> => page.evaluate(() => document.querySelectorAll("[data-hero][data-mark]").length);
+  await runIntoEnemy(page, first, () => {});
+  const counts: number[] = [];
+  let now = await look(page);
+  for (let index = 0; index < 30; index++) {
+    counts.push(await marked());
+    now = await frame(page);
+  }
+  expect(Math.abs(middle(must(now.hero, "hero")) - start)).toBeLessThan(10);
+  // The marked element is the only hero, at each frame: it was not removed, nor replaced.
+  expect(counts.filter((count) => count !== 1)).toEqual([]);
+  expect(now.heroes).toBe(1);
+});
+
 test("the enemy hit from the side in the middle of its walk goes on the same way at the same speed", async ({ page }) => {
   const first = await open(page);
   const places: number[] = [];

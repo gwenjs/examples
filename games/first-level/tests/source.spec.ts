@@ -21,8 +21,14 @@ test("one defineCollisions table, and every collider has a group", () => {
 
 test("the game uses composables only: no physics service, no component", () => {
   const text = source();
-  for (const composable of ["useCharacterController", "useKinematicBody", "groundEntity"]) {
+  for (const composable of ["useCharacterController", "useKinematicBody", "onMeet", "teleport"]) {
     expect(text, `${composable} is used`).toContain(composable);
   }
   expect(text.match(/\b(usePhysics2D|useRigidBody|useCollider|useComponent|defineComponent)\b/g)).toBeNull();
+});
+
+test("the hero is told who it meets and teleports: no sensor, no release of the hero", () => {
+  const hero = readFileSync(new URL("actors/Hero.ts", src), "utf8");
+  expect(hero).not.toMatch(/\bsensor\b/);
+  expect(hero).not.toMatch(/\.release\(/);
 });
