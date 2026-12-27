@@ -415,29 +415,33 @@ const readPose = (page: Page): Promise<Pose | null> =>
     return { level, ...metres(player), movers: movers.sort((a, b) => a.x - b.x), seconds: performance.now() / 1000 };
   }, PLATFORM_HEIGHT);
 
-test("a block over the head ends the jump", async ({ page }) => {
-  const RIGHT = "ArrowRight";
+const RIGHT = "ArrowRight";
+/** The lift of level 3. */
+const lift = (at: Pose): Point => at.movers[1] ?? { x: Number.NaN, y: Number.NaN };
+
+/** Holds `keys` until `done`, one frame at a time. Returns the pose of every frame. */
+async function holdKeys(page: Page, keys: string[], done: (at: Pose) => boolean): Promise<Pose[]> {
+  const seen: Pose[] = [];
+  for (const key of keys) await page.keyboard.down(key);
+  try {
+    const look = async (): Promise<boolean> => {
+      const at = await readPose(page);
+      if (at) seen.push(at);
+      return at !== null && done(at);
+    };
+    await playUntil(page, look, 30_000);
+  } finally {
+    for (const key of keys) await page.keyboard.up(key);
+    await page.clock.runFor(16);
+  }
+  return seen;
+}
+
+/** Plays to level 3 and onto the right end of its lift. */
+async function boardTheLift(page: Page): Promise<void> {
   await boardThePlatform(page, 0);
-  /** Holds `keys` until `done`, one frame at a time. Returns the pose of every frame. */
-  const hold = async (keys: string[], done: (at: Pose) => boolean): Promise<Pose[]> => {
-    const seen: Pose[] = [];
-    for (const key of keys) await page.keyboard.down(key);
-    try {
-      const look = async (): Promise<boolean> => {
-        const at = await readPose(page);
-        if (at) seen.push(at);
-        return at !== null && done(at);
-      };
-      await playUntil(page, look, 30_000);
-    } finally {
-      for (const key of keys) await page.keyboard.up(key);
-      // The game sees the release: a key let go and pressed again in one frame counts as up.
-      await page.clock.runFor(16);
-    }
-    return seen;
-  };
+  const hold = (keys: string[], done: (at: Pose) => boolean): Promise<Pose[]> => holdKeys(page, keys, done);
   const bridge = (at: Pose): number => at.movers[0]?.x ?? Number.NaN;
-  const lift = (at: Pose): Point => at.movers[1] ?? { x: Number.NaN, y: Number.NaN };
 
   // Level 2: off the platform at the end of its trip, and to the flag.
   await hold([], (at) => bridge(at) > 32.8);
@@ -455,6 +459,11 @@ test("a block over the head ends the jump", async ({ page }) => {
   await hold([RIGHT, "Space"], (at) => at.x > lift(at).x - 0.3);
   // To the right end of the lift. The ledge starts at x = 47, its underside is at y = -2.
   await hold([RIGHT], (at) => at.x > 45.6);
+}
+
+test("a block over the head ends the jump", async ({ page }) => {
+  await boardTheLift(page);
+  const hold = (keys: string[], done: (at: Pose) => boolean): Promise<Pose[]> => holdKeys(page, keys, done);
   await hold([], (at) => lift(at).y < -1);
   await hold([], (at) => lift(at).y > 0.6);
 
@@ -528,38 +537,48 @@ function takeTheFrames(): void {
   };
 }
 
-/** What one frame shows: x on the screen, in pixels. */
-type Frame = { hero: number; block: number; mover: number };
+/** What one frame shows, in pixels: x on the screen, and `height`, the feet of the hero over the ground. */
+type Frame = { hero: number; block: number; mover: number; height: number };
 
-/** Draws `count` frames of 1/120 s. Returns the hero, the first slab of ground and the first moving platform after each one. */
-const draw = (page: Page, count: number): Promise<Frame[]> =>
-  page.evaluate(async (frames) => {
-    const x = (selector: string): number => document.querySelector(selector)?.getBoundingClientRect().x ?? Number.NaN;
-    const seen: Frame[] = [];
-    for (let frame = 0; frame < frames; frame++) {
-      await window.drawFrame?.(1000 / 120);
-      seen.push({ hero: x("[data-player]"), block: x('[data-block="ground"]'), mover: x('[data-block="mover"]') });
-    }
-    return seen;
-  }, count);
+/** Draws `count` frames of a screen of `rate` Hz. Returns the hero, the first slab of ground and the first moving platform after each one. */
+const draw = (page: Page, count: number, rate = 120): Promise<Frame[]> =>
+  page.evaluate(
+    async ([frames, hertz]) => {
+      const box = (selector: string): DOMRect | undefined => document.querySelector(selector)?.getBoundingClientRect();
+      const seen: Frame[] = [];
+      for (let frame = 0; frame < frames; frame++) {
+        await window.drawFrame?.(1000 / hertz);
+        const [hero, block, mover] = [box("[data-player]"), box('[data-block="ground"]'), box('[data-block="mover"]')];
+        const height = (block?.top ?? Number.NaN) - (hero?.bottom ?? Number.NaN);
+        seen.push({ hero: hero?.x ?? Number.NaN, block: block?.x ?? Number.NaN, mover: mover?.x ?? Number.NaN, height });
+      }
+      return seen;
+    },
+    [count, rate] as const,
+  );
 
 /** How far each value is from the one before. */
 const steps = (values: number[]): number[] => values.slice(1).map((x, index) => x - (values[index] ?? Number.NaN));
 
-/** Runs left on the 8 m of flat ground of level 1. Returns the frame it starts from, and 30 frames once the camera has its speed. */
-async function runLeft(page: Page): Promise<{ start: Frame; steady: Frame[] }> {
+/** Opens level 1 with the frames owned by the test. */
+async function openByFrame(page: Page): Promise<void> {
   await page.addInitScript(takeTheFrames);
   await page.goto("/");
   await expect
     .poll(async () => (await draw(page, 1)).every((frame) => Number.isFinite(frame.hero)), { intervals: [0], timeout: 15_000 })
     .toBe(true);
+}
+
+/** Runs left on the 8 m of flat ground of level 1. Returns the frame it starts from, and a quarter of a second once the camera has its speed. */
+async function runLeft(page: Page, rate = 120): Promise<{ start: Frame; steady: Frame[] }> {
+  await openByFrame(page);
   await page.keyboard.down("ArrowLeft");
   try {
-    const [start] = await draw(page, 1);
+    const [start] = await draw(page, 1, rate);
     if (!start) throw new Error("no frame was drawn");
-    // 100 frames, 5 m: the camera has the speed of the hero.
-    await draw(page, 100);
-    return { start, steady: await draw(page, 30) };
+    // 5 m: the camera has the speed of the hero.
+    await draw(page, Math.round((rate * 5) / 6), rate);
+    return { start, steady: await draw(page, Math.round(rate / 4), rate) };
   } finally {
     await page.keyboard.up("ArrowLeft");
   }
@@ -580,6 +599,61 @@ test("a block that does not move crosses the screen by even moves at 120 frames 
   const moves = steps(steady.map((frame) => frame.block));
   expect(moves).toHaveLength(29);
   expect(moves.filter((move) => Math.abs(move - 2.5) > 0.5)).toEqual([]);
+});
+
+for (const rate of [75, 144]) {
+  test(`the hero and the camera move by the same distance at each frame of a ${rate} Hz screen`, async ({ page }) => {
+    const { steady } = await runLeft(page, rate);
+    // 6 m/s. The hero goes left in the world, the camera goes with it, so the ground goes right on the screen.
+    const move = (6 * PLATFORM_HEIGHT) / rate;
+    const uneven = (values: number[]): number[] => steps(values).filter((step) => !(Math.abs(step - move) < move / 20));
+    expect(steady.length).toBeGreaterThan(rate / 5);
+    expect({
+      camera: uneven(steady.map((frame) => frame.block)),
+      hero: uneven(steady.map((frame) => frame.block - frame.hero)),
+    }).toEqual({ camera: [], hero: [] });
+  });
+}
+
+test("a jump key pressed for less than a step makes the hero jump once at 144 frames per second", async ({ page }) => {
+  await openByFrame(page);
+  await draw(page, 72, 144); // At rest on the ground.
+  const jumps: { key: string; starts: number; high: boolean }[] = [];
+  // A step is 2.4 frames: each press falls at another place between two steps.
+  for (const [late, key] of ["Space", "ArrowUp", "Space", "ArrowUp", "Space"].entries()) {
+    await draw(page, late, 144);
+    await page.keyboard.press(key); // Down and up, with no frame between.
+    const heights = (await draw(page, 144, 144)).map((frame) => frame.height);
+    const starts = heights.filter((height, index) => height > 1 && !((heights[index - 1] ?? 0) > 1)).length;
+    jumps.push({ key, starts, high: Math.max(...heights) > 2 * PLATFORM_HEIGHT });
+  }
+  expect(jumps).toEqual(["Space", "ArrowUp", "Space", "ArrowUp", "Space"].map((key) => ({ key, starts: 1, high: true })));
+});
+
+test("Enter pressed for less than a step on the end screen plays again at 144 frames per second", async ({ page }) => {
+  await boardTheLift(page);
+  // At the top of its trip the lift is over the ledge: a run to the right ends at the last flag.
+  await holdKeys(page, [], (at) => lift(at).y < -3.1);
+  await page.keyboard.down(RIGHT);
+  try {
+    await playUntil(page, async () => (await page.locator("[data-win]").count()) > 0, 30_000);
+  } finally {
+    await page.keyboard.up(RIGHT);
+  }
+  await page.evaluate(takeTheFrames);
+  await page.clock.runFor(16); // The frame already asked for: the game asks the test for the next one.
+  await draw(page, 10, 144);
+
+  await page.keyboard.press("Enter"); // Down and up, with no frame between.
+  await expect
+    .poll(
+      async () => {
+        await draw(page, 1, 144);
+        return page.locator("[data-hud-level]").allTextContents();
+      },
+      { intervals: [10], timeout: 10_000 },
+    )
+    .toEqual(["Level 1"]);
 });
 
 test("the hero does not shake against the platform that carries it at 120 frames per second", async ({ page }) => {

@@ -32,6 +32,11 @@ test("no addBoxCollider, layer or mask in src", () => {
   expect(/\bphysics2d\(\{[^)]*\}\)/.exec(config)?.[0]).not.toContain("layers");
 });
 
+test("the config writes no rate: the defaults of the engine are the ones of the game", () => {
+  const config = readFileSync(new URL("../gwen.config.ts", import.meta.url), "utf8");
+  expect(config).not.toMatch(/physicsHz|maxCatchupSteps|targetFPS/);
+});
+
 test("no foot rectangle: no queryRect in src", () => {
   expect(lines().filter((line) => /\bqueryRect\b/.test(line))).toEqual([]);
 });
