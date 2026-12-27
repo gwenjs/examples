@@ -279,6 +279,7 @@ test("the hero that catches up with the enemy from behind goes back to the start
   const enemies: number[] = [];
   let now = first;
   let near = -1;
+  let seen = now;
   await page.keyboard.down("ArrowRight");
   try {
     for (let index = 0; index < 700 && near < 0; index++) {
@@ -289,6 +290,9 @@ test("the hero that catches up with the enemy from behind goes back to the start
       // The gap between the two boxes, in pixels.
       if (Math.abs(now.enemy.x - now.hero.x - SIZE) < 8) near = index;
     }
+    // The key stays down until the hero is sent back, at most 10 frames later.
+    seen = now;
+    for (let index = 0; index < 10 && !(seen.hero !== null && Math.abs(middle(seen.hero) - start) < 10); index++) seen = await frame(page);
   } finally {
     await page.keyboard.up("ArrowRight");
   }
@@ -300,8 +304,6 @@ test("the hero that catches up with the enemy from behind goes back to the start
   expect(enemies[n - 1] ?? 0).toBeGreaterThan(ENEMY_LEFT + 20);
   expect(enemies[n - 1] ?? 0).toBeLessThan(ENEMY_RIGHT - 20);
   // Within 10 frames the hero is back at the start, and the enemy is still there.
-  let seen = now;
-  for (let index = 0; index < 10 && !(seen.hero !== null && Math.abs(middle(seen.hero) - start) < 10); index++) seen = await frame(page);
   expect(seen.hero === null ? Number.NaN : Math.abs(middle(seen.hero) - start)).toBeLessThan(10);
   expect(seen.enemies).toBe(1);
 });
