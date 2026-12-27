@@ -584,3 +584,69 @@ test("a reused enemy bullet that reaches the ship takes a life", async ({ page }
   const reusedHit = hits.find((hit) => hit.life > 1 && hit.lives === hit.livesBefore - 1);
   expect(reusedHit, JSON.stringify(hits)).toBeDefined();
 });
+
+declare global {
+  interface Window {
+    /** Draws one frame `milliseconds` after the last one. Resolves when the engine asks for the next frame. */
+    drawFrame?: (milliseconds: number) => Promise<void>;
+  }
+}
+
+/** Runs in the page before the game: the test owns the frames and their time. */
+function takeTheFrames(): void {
+  let now = 0;
+  let last = 0;
+  const waiting = new Map<number, FrameRequestCallback>();
+  performance.now = () => now;
+  window.requestAnimationFrame = (callback) => {
+    waiting.set(++last, callback);
+    return last;
+  };
+  window.cancelAnimationFrame = (id) => void waiting.delete(id);
+  window.drawFrame = async (milliseconds) => {
+    now += milliseconds;
+    const callbacks = [...waiting.values()];
+    waiting.clear();
+    for (const callback of callbacks) callback(now);
+    while (waiting.size === 0) await new Promise((done) => setTimeout(done, 0));
+  };
+}
+
+/** Draws `count` frames of a 144 Hz screen. Returns the most bullets seen in one frame. */
+const drawBullets = (page: Page, count: number): Promise<number> =>
+  page.evaluate(async (frames) => {
+    let most = 0;
+    for (let frame = 0; frame < frames; frame += 1) {
+      await window.drawFrame?.(1000 / 144);
+      const shown = [...document.querySelectorAll("[data-bullet]")].filter((element) => element.checkVisibility());
+      most = Math.max(most, shown.length);
+    }
+    return most;
+  }, count);
+
+test("the fire key pressed for less than a step fires one bullet at 144 frames per second", async ({ page }) => {
+  await page.addInitScript(takeTheFrames);
+  await page.goto("/");
+  const shown = (scene: string) =>
+    expect
+      .poll(
+        async () => {
+          await drawBullets(page, 1);
+          return page.locator(`[data-scene=${scene}]`).isVisible();
+        },
+        { intervals: [10], timeout: 15_000 },
+      )
+      .toBe(true);
+  await shown("title");
+  await page.keyboard.press("Enter"); // Down and up, with no frame between.
+  await shown("game");
+  await drawBullets(page, 72);
+
+  const shots: number[] = [];
+  for (let press = 0; press < 5; press += 1) {
+    await page.keyboard.press("Space");
+    // 0.9 s: the bullet has left the field. A step is 2.4 frames, so each press falls at another place between two steps.
+    shots.push(await drawBullets(page, 130));
+  }
+  expect(shots).toEqual([1, 1, 1, 1, 1]);
+});

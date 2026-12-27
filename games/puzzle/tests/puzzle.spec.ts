@@ -50,6 +50,39 @@ async function holdFinger(
   await nextFrames(page);
 }
 
+declare global {
+  interface Window {
+    /** Draws one frame `milliseconds` after the last one. Resolves when the engine asks for the next frame. */
+    drawFrame?: (milliseconds: number) => Promise<void>;
+  }
+}
+
+/** Runs in the page before the game: the test owns the frames and their time. */
+function takeTheFrames(): void {
+  let now = 0;
+  let last = 0;
+  const waiting = new Map<number, FrameRequestCallback>();
+  performance.now = () => now;
+  window.requestAnimationFrame = (callback) => {
+    waiting.set(++last, callback);
+    return last;
+  };
+  window.cancelAnimationFrame = (id) => void waiting.delete(id);
+  window.drawFrame = async (milliseconds) => {
+    now += milliseconds;
+    const callbacks = [...waiting.values()];
+    waiting.clear();
+    for (const callback of callbacks) callback(now);
+    while (waiting.size === 0) await new Promise((done) => setTimeout(done, 0));
+  };
+}
+
+/** Draws `count` frames of a 144 Hz screen. */
+const draw = (page: Page, count: number): Promise<void> =>
+  page.evaluate(async (frames) => {
+    for (let frame = 0; frame < frames; frame += 1) await window.drawFrame?.(1000 / 144);
+  }, count);
+
 /** The DOM x and width of an element, as the player sees it. */
 async function rect(locator: Locator): Promise<{ x: number; width: number }> {
   const box = await locator.boundingBox();
@@ -206,6 +239,41 @@ test.describe("touch input", () => {
     } finally {
       await cdp.detach();
     }
+  });
+
+  test("a tap shorter than a step moves the keeper once at 144 frames per second", async ({ page }) => {
+    await page.addInitScript(takeTheFrames);
+    await page.goto("/");
+    const moves = page.locator("[data-moves]");
+    await expect
+      .poll(
+        async () => {
+          await draw(page, 1);
+          return moves.allTextContents();
+        },
+        { intervals: [10], timeout: 15_000 },
+      )
+      .toEqual(["0"]);
+    await draw(page, 10);
+
+    const middle = async (selector: string): Promise<{ x: number; y: number }> => {
+      const box = await page.locator(selector).boundingBox();
+      if (!box) throw new Error(`${selector} has no box`);
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const seen: (string | null)[] = [];
+    // A step is 2.4 frames: each tap falls at another place between two steps.
+    for (let round = 0; round < 3; round += 1) {
+      const keeper = await middle("[data-player]");
+      await page.touchscreen.tap(keeper.x + 2 * CELL, keeper.y); // Down and up, with no frame between.
+      await draw(page, 10);
+      seen.push(await moves.textContent());
+      const undo = await middle("[data-undo]");
+      await page.touchscreen.tap(undo.x, undo.y);
+      await draw(page, 10);
+      seen.push(await moves.textContent());
+    }
+    expect(seen).toEqual(["1", "0", "1", "0", "1", "0"]);
   });
 });
 
