@@ -16,8 +16,7 @@ declare global {
 }
 
 /**
- * Holds Enter until the scene `scene` is on screen. Held, not `press`: a key that goes down and up
- * between two frames is never seen by the input plugin. Pressed again until it is taken, because the game over
+ * Holds Enter until the scene `scene` is on screen. Pressed again until it is taken, because the game over
  * screen ignores the confirm button for its first 0.6 s (GameOverScene); the title does not (`ignoreSeconds` is 0, TitleScene).
  */
 async function confirmInto(page: Page, scene: "game") {
@@ -387,29 +386,42 @@ const reused = async (page: Page) => (await births(page)).filter((birth) => birt
 /** From the centre of the ship to its nose, in pixels. */
 const NOSE = 20;
 
+/** Plays the game of `startGameByFrame` until `done`, one frame at a time. A frame of 16 ms holds one step at most. */
+const playUntil = (page: Page, done: () => Promise<boolean>) =>
+  expect
+    .poll(
+      async () => {
+        await page.clock.runFor(FRAME);
+        return done();
+      },
+      { intervals: [0], timeout: 15_000 },
+    )
+    .toBe(true);
+
 test("a reused bullet slot shows at the new place on its first rendered frame", async ({ page }) => {
-  await startGame(page);
+  // By frame: a late frame holds up to 4 steps, and a bullet fired in the first one has already moved when it is drawn.
+  await startGameByFrame(page);
   const shipX = async () => (await page.evaluate(look)).ship?.x ?? Number.NaN;
-  await expect.poll(shipX).toBeCloseTo(WIDTH / 2, 0);
+  await playUntil(page, async () => Math.abs((await shipX()) - WIDTH / 2) < 0.5);
   await recordBirths(page, "[data-bullet]", "[data-ship]");
 
   await page.keyboard.down("Space");
   try {
-    await expect.poll(async () => (await births(page)).length).toBeGreaterThanOrEqual(3);
+    await playUntil(page, async () => (await births(page)).length >= 3);
   } finally {
     await page.keyboard.up("Space");
   }
-  await expect(page.locator("[data-bullet]:visible")).toHaveCount(0);
+  await playUntil(page, async () => (await page.locator("[data-bullet]:visible").count()) === 0);
 
   await page.keyboard.down("ArrowLeft");
   try {
-    await expect.poll(shipX).toBeLessThan(WIDTH / 2 - 150);
+    await playUntil(page, async () => (await shipX()) < WIDTH / 2 - 150);
   } finally {
     await page.keyboard.up("ArrowLeft");
   }
   await page.keyboard.down("Space");
   try {
-    await expect.poll(async () => (await reused(page)).length).toBeGreaterThan(0);
+    await playUntil(page, async () => (await reused(page)).length > 0);
   } finally {
     await page.keyboard.up("Space");
   }
@@ -562,22 +574,25 @@ test("a reused enemy bullet that reaches the ship takes a life", async ({ page }
   await startGameByFrame(page);
   await recordShotHits(page);
 
-  // The ship parks in the column of the first shooter (x = 80) and never fires, so that shooter lives to fire down on it.
+  // The ship parks in the column of the last shooter (x = 710) and never fires, so that shooter lives to fire down on it.
+  // It fires 5 s after the first one: the shots that left the field have given their slots back.
   const FRAMES = 60_000 / FRAME;
   let held = true;
-  await page.keyboard.down("ArrowLeft");
+  // The first frame of the scene has no camera yet: the ship is not drawn at its place.
+  await playUntil(page, async () => Math.abs(((await page.evaluate(look)).ship?.x ?? 0) - WIDTH / 2) < 0.5);
+  await page.keyboard.down("ArrowRight");
   try {
     for (let frame = 0; frame < FRAMES; frame += 1) {
       const view = await page.evaluate(look);
       if (view.result !== null) break;
-      if (held && (view.ship?.x ?? WIDTH) < 90) {
-        await page.keyboard.up("ArrowLeft");
+      if (held && (view.ship?.x ?? 0) > 700) {
+        await page.keyboard.up("ArrowRight");
         held = false;
       }
       await page.clock.runFor(FRAME);
     }
   } finally {
-    await page.keyboard.up("ArrowLeft");
+    await page.keyboard.up("ArrowRight");
   }
 
   const hits = await page.evaluate(() => window.shotHits ?? []);
