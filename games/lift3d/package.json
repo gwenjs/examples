@@ -1,0 +1,26 @@
+{
+  "name": "lift3d",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "gwen build",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@gwenjs/app": "1.0.0-integration.0.g0000000",
+    "@gwenjs/camera3d": "1.0.0-integration.0.g0000000",
+    "@gwenjs/core": "1.0.0-integration.0.g0000000",
+    "@gwenjs/input": "1.0.0-integration.0.g0000000",
+    "@gwenjs/physics3d": "1.0.0-integration.0.g0000000",
+    "@gwenjs/renderer-three": "1.0.0-integration.0.g0000000"
+  },
+  "devDependencies": {
+    "@gwenjs/cli": "1.0.0-integration.0.g0000000",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22",
+    "typescript": "^6.0.0",
+    "vite": "^8.0.3"
+  }
+}
