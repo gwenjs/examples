@@ -17,7 +17,8 @@ export const Banner = defineActor((props: { coins: number }) => {
     );
   });
   onUpdate(() => {
-    if (sent || !keyboard.isPressed(Keys.Enter)) return;
+    // `isJustPressed` sees a press shorter than one step, `isPressed` a key held since the level.
+    if (sent || !(keyboard.isPressed(Keys.Enter) || keyboard.isJustPressed(Keys.Enter))) return;
     sent = true;
     emit("game:again");
   });

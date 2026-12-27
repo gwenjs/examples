@@ -91,7 +91,9 @@ export const Ship = defineActor(() => {
     if (element !== undefined) element.style.opacity = state.time < state.invulnerableUntil ? "0.45" : "1";
 
     sinceShot += dt;
-    if (player.action(actions.Fire).isPressed && sinceShot >= FIRE_EVERY) {
+    const fire = player.action(actions.Fire);
+    // A press shorter than one step is `isJustTriggered` only, at the next step.
+    if ((fire.isPressed || fire.isJustTriggered) && sinceShot >= FIRE_EVERY) {
       sinceShot = 0;
       nose[0] = position.x;
       nose[1] = position.y - HALF_HEIGHT / PPM;

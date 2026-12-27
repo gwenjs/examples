@@ -20,6 +20,4 @@ export default defineConfig({
     physics2d({ gravity: { y: GRAVITY } }),
     camera2d(),
   ],
-  // Fixed 60 Hz steps: the same simulation on a fast and on a slow machine.
-  engine: { physicsHz: 60, maxCatchupSteps: 4 },
 });

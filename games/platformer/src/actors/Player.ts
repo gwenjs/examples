@@ -61,7 +61,8 @@ export const Player = defineActor(() => {
     y = at.y;
 
     const run = Number(keyboard.isPressed(Keys.ArrowRight)) - Number(keyboard.isPressed(Keys.ArrowLeft));
-    const jump = keyboard.isPressed(Keys.Space) || keyboard.isPressed(Keys.ArrowUp);
+    // A press shorter than one step is `isJustPressed` only, at the next step.
+    const jump = [Keys.Space, Keys.ArrowUp].some((key) => keyboard.isPressed(key) || keyboard.isJustPressed(key));
     // Half of the gravity of a step before the move and half after: the body moves at the mean speed of the step.
     const half = (GRAVITY * dt) / 2;
     // In the air, from the real speed of the last step: a block over the head ends the jump.
