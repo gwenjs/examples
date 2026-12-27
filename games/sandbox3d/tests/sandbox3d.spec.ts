@@ -293,19 +293,21 @@ test("every block of the wall starts at its cell", async ({ page }) => {
 test("a thrown ball starts in front of the camera, on the clicked ray", async ({ page }) => {
   await observeScene(page);
   await trackPoses(page);
-  await open(page);
-  await expect.poll(() => blockCount(page), { timeout: SLOW }).toBeGreaterThan(0);
+  await ownTheClock(page);
+  await page.goto("/");
+  await playUntil(page, async () => (await tracksOf(page, "block")).length > 0);
   const size = page.viewportSize();
   if (!size) throw new Error("the page has no viewport");
   const click = { x: size.width / 4, y: size.height / 4 };
   const { origin, velocity } = aim((click.x / size.width) * 2 - 1, 1 - (click.y / size.height) * 2, size.width / size.height, 0);
 
   await page.mouse.click(click.x, click.y);
-  await expect.poll(async () => (await tracksOf(page, "ball")).length, { timeout: SLOW }).toBe(1);
+  await playUntil(page, async () => (await tracksOf(page, "ball")).length > 0);
 
-  const [ball] = await tracksOf(page, "ball");
+  const [ball, ...others] = await tracksOf(page, "ball");
   if (!ball) throw new Error("the ball was never drawn");
-  // Exact: a ball is spawned after the physics step of its frame, so it is first drawn before it has moved.
+  expect(others).toEqual([]);
+  // Exact: a ball is spawned after the physics step, and a frame of 16 ms holds one step at most, so it is first drawn before it has moved.
   expect(distance(ball.first, origin)).toBeLessThan(0.01);
 });
 
