@@ -2,7 +2,7 @@ import { emit } from "@gwenjs/core";
 import { useActorLookup } from "@gwenjs/core/actor";
 import { useStore } from "@gwenjs/core/store";
 import { defineSystem, onUpdate, useQuery } from "@gwenjs/core/system";
-import { Keys, useKeyboard, useMouse, useTouch } from "@gwenjs/input";
+import { Keys, useKeyboard, usePointer } from "@gwenjs/input";
 import { Box } from "../actors/Box";
 import { Player } from "../actors/Player";
 import { BoxTag, GridPos, PlayerTag, WallTag } from "../components";
@@ -26,8 +26,6 @@ function inside(element: Element | null, x: number, y: number): boolean {
 export const MoveSystem = defineSystem(() => {
   const state = useStore(Level);
   const keyboard = useKeyboard();
-  const mouse = useMouse();
-  const touch = useTouch();
   const walls = useQuery([GridPos, WallTag]);
   const boxes = useQuery([GridPos, BoxTag]);
   const players = useQuery([GridPos, PlayerTag]);
@@ -99,20 +97,6 @@ export const MoveSystem = defineSystem(() => {
     else step(0, Math.sign(dy));
   };
 
-  /** Ids of the touches already handled. A system never sees the `began` phase, so a tap is a new id. */
-  const handled = new Set<number>();
-
-  const readTouch = (): void => {
-    const live = new Set<number>();
-    for (const touchPoint of touch.points.values()) {
-      live.add(touchPoint.id);
-      if (handled.has(touchPoint.id)) continue;
-      handled.add(touchPoint.id);
-      point(touchPoint.position.x, touchPoint.position.y);
-    }
-    for (const id of handled) if (!live.has(id)) handled.delete(id);
-  };
-
   onUpdate(() => {
     if (state.solved) return;
     if (keyboard.isJustPressed(Keys.ArrowRight)) step(1, 0);
@@ -121,7 +105,10 @@ export const MoveSystem = defineSystem(() => {
     else if (keyboard.isJustPressed(Keys.ArrowUp)) step(0, -1);
     else if (keyboard.isJustPressed(Keys.Z)) undo();
     else if (keyboard.isJustPressed(Keys.R)) restart();
-    else if (mouse.isButtonJustPressed(0)) point(mouse.position.screenX, mouse.position.screenY);
-    else readTouch();
+    else {
+      // The mouse or a finger. A tap shorter than one step is seen too: it is not in `useTouch().points` any more.
+      const { isJustPressed, position } = usePointer();
+      if (isJustPressed) point(position.x, position.y);
+    }
   });
 });

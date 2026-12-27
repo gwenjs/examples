@@ -35,7 +35,7 @@ export const UnitActor = defineActor(UnitPrefab, () => {
   onUpdate(() => {
     transform.setPosition(pos.x, pos.y);
     node ??= document.querySelector<HTMLElement>(`[data-rts-id="${id}"]`);
-    // The unit is named (so selectable and visible) once its slot has been placed: two frames after the spawn.
+    // The unit is named (so selectable and visible) once its slot has been placed: two steps after the spawn.
     if (++ticks === 3) {
       node?.setAttribute("data-rts-unit", kind.kind === 0 ? "harvester" : "fighter");
       node?.setAttribute("data-rts-team", team.side === 0 ? "player" : "enemy");

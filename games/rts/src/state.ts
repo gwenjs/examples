@@ -55,7 +55,7 @@ export interface GameState {
   result: "" | "win" | "lose";
   /** Entity ids as strings: they come back from the `data-rts-id` attribute of the DOM element. */
   selection: string[];
-  /** Mouse events from the window, in order. The input device sees no click whose down and up share a frame. */
+  /** Mouse events from the window, in order, each with its place: one step can hold several. */
   pointer: { x: number; y: number; events: PointerRecord[] };
   box: null | { x0: number; y0: number; x1: number; y1: number };
   buildQueue: UnitKind[];
