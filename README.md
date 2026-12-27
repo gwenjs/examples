@@ -7,6 +7,7 @@ Small, playable games that validate the GWEN framework for real. Each game is an
 | Game | Kind | Packages validated |
 |---|---|---|
 | `hello` | skeleton: a square moved with the arrow keys (exists) | `input`, `renderer-html` |
+| `first-level` | a first game: hero, moving platform, coin and enemy, composables only | `physics2d` (`useCharacterController`, `useKinematicBody`, `useDynamicBody`, sensors, `defineCollisions`), `input`, `renderer-html`, `defineStore` |
 | `shmup` | 2D shoot'em up (planned) | actor pools, `physics2d` sensors and collisions, `input` keyboard and gamepad, `camera2d` shake, `audio`, `renderer-html` HUD, scene navigation |
 | `platformer` | 2D platformer (planned) | `physics2d` dynamic and kinematic bodies, `camera2d` follow, scene navigation, layouts / `placeActor`, `onEnter` / `onExit` with `await` |
 | `puzzle` | box-pushing puzzle, no physics (planned) | WASM variant `light`, systems with `useQuery`, `defineHooks` + `GwenRuntimeHooks`, mouse and touch input, scene transitions, undo |
