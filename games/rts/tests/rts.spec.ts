@@ -325,32 +325,34 @@ const openFrameByFrame = async (page: Page): Promise<void> => {
 /** Where one frame draws the top left corner of the world on the screen, and its scale. */
 type View = Point & { scale: number };
 
-/** Turns the wheel by `notches`, down is positive, then draws `count` frames of 1/120 s. */
-const draw = (page: Page, count: number, notches = 0): Promise<View[]> =>
+/** Turns the wheel by `notches`, down is positive, then draws `count` frames of a screen of `rate` Hz. */
+const draw = (page: Page, count: number, notches = 0, rate = 120): Promise<View[]> =>
   page.evaluate(
-    async ({ count, notches, width }) => {
+    async ({ count, notches, width, rate }) => {
       // One event is one notch, whatever its size.
       for (let i = 0; i < Math.abs(notches); i += 1) window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120 * Math.sign(notches) }));
       const seen: { x: number; y: number; scale: number }[] = [];
       for (let frame = 0; frame < count; frame += 1) {
-        await window.drawFrame?.(1000 / 120);
+        await window.drawFrame?.(1000 / rate);
         const at = document.querySelector("[data-rts-ground]")?.getBoundingClientRect();
         seen.push({ x: at?.x ?? Number.NaN, y: at?.y ?? Number.NaN, scale: (at?.width ?? Number.NaN) / width });
       }
       return seen;
     },
-    { count, notches, width: WORLD.w },
+    { count, notches, width: WORLD.w, rate },
   );
 
-test("a zoom out in a corner of the world keeps its edges on the edges of the screen at 120 frames per second", async ({ page }) => {
-  await openFrameByFrame(page);
-  // The start view is the top left corner of the world: the clamp moves the camera in the step that zooms out.
-  // This game has no fixed step (`engine.physicsHz`). With one, the frames between two steps must hold the edges too.
-  const seen = await draw(page, 12, 1);
+for (const rate of [75, 120, 144]) {
+  test(`a zoom out in a corner of the world keeps its edges on the edges of the screen at ${rate} frames per second`, async ({ page }) => {
+    await openFrameByFrame(page);
+    // The start view is the top left corner of the world: the clamp moves the camera in the step that zooms out.
+    // The frames between two steps show a zoom between the two: they must hold the edges too.
+    const seen = await draw(page, 12, 1, rate);
 
-  expect(seen.at(-1)?.scale).toBeCloseTo(1 / 1.15, 3);
-  expect(seen.filter((at) => !(Math.hypot(at.x, at.y) <= 0.5))).toEqual([]);
-});
+    expect(seen.at(-1)?.scale).toBeCloseTo(1 / 1.15, 3);
+    expect(seen.filter((at) => !(Math.hypot(at.x, at.y) <= 0.5))).toEqual([]);
+  });
+}
 
 test("a zoom away from the edges keeps the centre of the screen still at 120 frames per second", async ({ page }) => {
   await openFrameByFrame(page);
