@@ -38,7 +38,8 @@ export const Hero = defineActor(() => {
   });
   onUpdate((dt) => {
     const run = Number(keyboard.isPressed(Keys.ArrowRight)) - Number(keyboard.isPressed(Keys.ArrowLeft));
-    const jump = keyboard.isPressed(Keys.Space) || keyboard.isPressed(Keys.ArrowUp);
+    // A press shorter than one step is `isJustPressed` only, at the next step.
+    const jump = [Keys.Space, Keys.ArrowUp].some((key) => keyboard.isPressed(key) || keyboard.isJustPressed(key));
     if (body.grounded) speedY = jump ? -JUMP : 0;
     else speedY += GRAVITY * dt;
     body.move({ x: run * RUN, y: speedY }, dt);
