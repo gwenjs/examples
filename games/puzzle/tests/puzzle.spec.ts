@@ -2,7 +2,7 @@ import { expect, test, type CDPSession, type Locator, type Page } from "@playwri
 import { CELL } from "../src/board";
 import { type Cell, LEVELS, parseLevel } from "../src/levels";
 
-/** Resolves after two animation frames: the game loop has run at least one frame since the last input. */
+/** Resolves after two animation frames: on a 60 Hz screen the game has run at least one step since the last input. */
 async function nextFrames(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -11,8 +11,8 @@ async function nextFrames(page: Page): Promise<void> {
 
 /**
  * Holds `key` down until `effect` is observed, then releases it.
- * The game reads `isJustPressed` once per frame: a key that goes down and up inside one frame is lost,
- * and so is a press that follows a release in the same frame. Hence the wait on `nextFrames` after the release.
+ * The game reads `isJustPressed` once per step: two presses in one step count as one. Hence the wait on
+ * `nextFrames` after the release.
  */
 async function hold(page: Page, key: string, effect: () => Promise<void>): Promise<void> {
   await page.keyboard.down(key);
@@ -31,9 +31,7 @@ async function frames(page: Page, count: number): Promise<void> {
 
 /**
  * Holds one finger on (`x`, `y`) until `effect` is observed, then lifts it, then waits two animation frames.
- * The game reads a touch point on the frame after the touch starts and `@gwenjs/input` deletes an ended point
- * before the systems run: a finger that goes down and up inside one frame is never seen, which is why
- * `page.touchscreen.tap()` cannot be used here.
+ * The game reads the finger in the step that follows the touch.
  */
 async function holdFinger(
   page: Page,
