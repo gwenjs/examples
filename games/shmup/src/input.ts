@@ -22,5 +22,5 @@ export const GameplayContext = defineInputContext("gameplay", {
 
 /** The input plugin with the gameplay context. `gwen.config.ts` declares it by file and export. */
 export function GameplayInputPlugin(): ReturnType<typeof InputPlugin> {
-  return InputPlugin({ contexts: [GameplayContext], defaultActiveContexts: ["gameplay"] });
+  return InputPlugin({ contexts: { gameplay: GameplayContext }, defaultActiveContexts: ["gameplay"] });
 }
