@@ -15,7 +15,7 @@ export default defineConfig({
     camera2d(),
     audio({ buses: { sfx: { volume: 0.6 } } }),
   ],
-  // Not the "@gwenjs/input" module: a context cannot go through the JSON config (see README, Frictions).
+  // By choice, not the "@gwenjs/input" module, which takes contexts too (see README, Frictions 2).
   // The config holds data only: the plugin is declared by file and export, the entry imports it.
   plugins: [{ src: "/src/input.ts", export: "GameplayInputPlugin" }],
 });
