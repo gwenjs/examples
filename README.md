@@ -25,8 +25,8 @@ node scripts/run-game.mjs hello
 
 This is the command CI runs, for one game. It:
 
-1. finds the latest green **push** run of `ci.yml` on `gwenjs/gwen@v1-alpha` (never a pinned id: it reads the last 30 runs, keeps the newest `completed` + `success` by creation date, and prints its id and commit) and downloads its `stack-tarballs` artifact (kept 7 days: the runner says so if it expired);
-2. fetches `scripts/stack/` of `gwenjs/gwen@v1-alpha`;
+1. fetches `scripts/stack/` of `gwenjs/gwen@v1-alpha`;
+2. finds the newest green **push** run of `ci.yml` on `gwenjs/gwen@v1-alpha` with `scripts/stack/latest-run.mjs` (never a pinned id: it reads the commits from git and asks the runs of each one), prints its id and commit, and downloads its `stack-tarballs` artifact (kept 7 days: the runner says so if it expired);
 3. copies `games/<name>` to `.stack/work/<name>`;
 4. runs `registry.mjs run` from `.stack/`: it publishes the stack and the nine satellites of `GWEN_STACK_PUBLISH` (`.github/workflows/stack-all.yml` in gwen) into a throw-away registry, installs the game, then runs `playwright install chromium`, `gwen build`, `tsc --noEmit` and `playwright test`.
 
