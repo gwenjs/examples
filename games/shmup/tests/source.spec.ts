@@ -46,6 +46,11 @@ test("kinematic-box.ts is gone", () => {
   expect(existsSync(`${SRC}kinematic-box.ts`)).toBe(false);
 });
 
+test("the input contexts are given by name, not as a list", () => {
+  expect(filesMatching(/\bcontexts:\s*\[/)).toEqual([]);
+  expect(filesMatching(/\bcontexts:\s*\{\s*gameplay: GameplayContext\b/)).toEqual(["input.ts"]);
+});
+
 test("the config gives no layers to physics2d", () => {
   const config = readFileSync(fileURLToPath(new URL("../gwen.config.ts", import.meta.url)), "utf8");
   expect(config).not.toMatch(/physics2d\([^)]*\blayers\b/);
