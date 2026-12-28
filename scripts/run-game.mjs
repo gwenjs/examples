@@ -59,37 +59,29 @@ if (!existsSync(path.join(gameDir, "package.json"))) fail(`games/${game}/package
 const pnpmVersion = capture("pnpm", ["--version"]);
 if (!pnpmVersion.startsWith("10.")) fail(`pnpm 10 is required (found ${pnpmVersion}). Put a pnpm 10 first on PATH (check with: which -a pnpm)`);
 
-// 1. The latest green push run of ci.yml on v1-alpha (never a pinned id), and its stack-tarballs artifact.
-// The list is read without a status filter: the filtered list once answered an old run (05ba3d5), cause not confirmed.
-// The order of the list is not trusted: sort by creation date.
-const runs = JSON.parse(capture("gh", [
-  "run", "list", "--repo", STACK_REPO, "--workflow", "ci.yml", "--branch", STACK_BRANCH,
-  "--event", "push", "--limit", "30",
-  "--json", "databaseId,headSha,status,conclusion,createdAt",
-]));
-const green = runs
-  .filter((entry) => entry.status === "completed" && entry.conclusion === "success")
-  .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-if (!green) fail(`no green push run of ci.yml on ${STACK_BRANCH} in ${STACK_REPO} among the last 30`);
-const runId = String(green.databaseId);
-const expired = capture("gh", [
-  "api", `repos/${STACK_REPO}/actions/runs/${runId}/artifacts?name=stack-tarballs`,
-  "--jq", '[.artifacts[] | select(.expired == false)] | length',
-]);
-if (expired === "0") fail(`no unexpired stack-tarballs artifact on run ${runId} (kept 7 days): re-run ci.yml on ${STACK_BRANCH} in ${STACK_REPO}`);
-console.log(`run-game: stack run ${runId} (${green.headSha.slice(0, 9)})`);
-
 mkdirSync(stack, { recursive: true });
-const stackDir = path.join(stack, "stack");
-rmSync(stackDir, { recursive: true, force: true });
-run("gh", ["run", "download", runId, "--repo", STACK_REPO, "--name", "stack-tarballs", "--dir", stackDir]);
-if (!existsSync(path.join(stackDir, "stack-manifest.json"))) fail(`${stackDir}/stack-manifest.json not found after the download`);
 
-// 2. The gwen scripts/stack/ at v1-alpha.
+// 1. The gwen scripts/stack/ at v1-alpha.
 const gwenDir = path.join(stack, "gwen");
 rmSync(gwenDir, { recursive: true, force: true });
 run("git", ["clone", "--depth", "1", "--branch", STACK_BRANCH, "--filter=blob:none", "--sparse", `https://github.com/${STACK_REPO}`, gwenDir]);
 run("git", ["-C", gwenDir, "sparse-checkout", "set", "scripts/stack"]);
+
+// 2. The stack-tarballs of the newest green push run of ci.yml on v1-alpha (never a pinned id).
+// latest-run.mjs asks the runs of each commit: a list of runs from GitHub is sometimes old (gwenjs/gwen#2033).
+const LATEST_RUN = "scripts/stack/latest-run.mjs";
+const latestRun = path.join(gwenDir, LATEST_RUN);
+if (!existsSync(latestRun)) fail(`${LATEST_RUN} not found in ${STACK_REPO} ${STACK_BRANCH}: the clone is older than gwenjs/gwen#2038, wait a minute and run the command again`);
+const lookup = spawnSync(process.execPath, [latestRun, "--branch", STACK_BRANCH], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+const found = /^run-id=(\d+)\nsha=([0-9a-f]{40})\n$/.exec(lookup.stdout ?? "");
+if (lookup.status !== 0 || !found) fail(`${LATEST_RUN} found no stack run, see the message above`);
+const [, runId, sha] = found;
+console.log(`run-game: stack run ${runId} (${sha.slice(0, 9)})`);
+
+const stackDir = path.join(stack, "stack");
+rmSync(stackDir, { recursive: true, force: true });
+run("gh", ["run", "download", runId, "--repo", STACK_REPO, "--name", "stack-tarballs", "--dir", stackDir]);
+if (!existsSync(path.join(stackDir, "stack-manifest.json"))) fail(`${stackDir}/stack-manifest.json not found after the download`);
 
 // 3. registry.mjs rewrites package.json and writes .npmrc in the satellite folder: work on a copy.
 const workDir = path.join(stack, "work", game);
