@@ -18,7 +18,5 @@ export default defineConfig({
     audio({ buses: { sfx: { volume: 0.7 } } }),
     inspector(),
   ],
-  // Two modules implement `#gwen/visual`, and nothing here imports it: gwenjs/gwen#2127 will make this line optional.
-  contracts: { visual: "@gwenjs/renderer-three" },
   // `engine.variant` is not set: it is derived from the modules ("physics3d").
 });
