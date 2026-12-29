@@ -205,8 +205,10 @@ test("a moving platform starts at its place in the level", async ({ page }) => {
   await page.addInitScript((frames) => {
     const offsets: { x: number; y: number }[] = [];
     window.moverOffsets = offsets;
+    // Only what is drawn: at a change of level, the page holds the blocks of both levels for one picture.
     const centre = (selector: string): { x: number; y: number } | undefined => {
-      const found = document.querySelector(selector)?.getBoundingClientRect();
+      const drawn = [...document.querySelectorAll(selector)].find((node) => node.checkVisibility({ visibilityProperty: true }));
+      const found = drawn?.getBoundingClientRect();
       return found && { x: found.x + found.width / 2, y: found.y + found.height / 2 };
     };
     const sample = (): void => {
