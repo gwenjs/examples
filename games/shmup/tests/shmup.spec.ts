@@ -491,6 +491,8 @@ test("a reused enemy bullet shows under the enemy that fires it, and the end of 
       }),
   );
   expect(astray).toEqual([]);
+  // The slots of a scene that ends leave the page at the next picture (gwenjs/renderer-html#76), and only the test draws one.
+  await page.clock.runFor(FRAME);
   await expect(page.locator("[data-boss],[data-ship],[data-enemy],[data-bullet],[data-enemy-bullet]")).toHaveCount(0);
 });
 
